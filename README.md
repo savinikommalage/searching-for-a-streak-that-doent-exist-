@@ -18,7 +18,15 @@
   <img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.0" />
   <img src="https://img.shields.io/badge/Jetpack_Compose-UI_%2B_Glance-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
   <img src="https://img.shields.io/badge/PRs-Welcome-80FF20?style=for-the-badge&labelColor=1B1B1F" alt="PRs Welcome" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_(Non--Commercial_Fan_Project)-D4AF37?style=for-the-badge&labelColor=1B1B1F" alt="MIT License" /></a>
 </p>
+
+<!-- Animated Pixel-Art Hero Banner (click through for full-res SVG) -->
+<a href="docs/hero-banner.svg?v=1">
+  <img src="docs/hero-banner.gif?v=1" width="920" alt="Main, Py Glace, Wembu, and Mace pixel mascots standing on Minecraft grass blocks" />
+</a>
+
+<sub><em>Custom code-drawn pixel-art banner (zero external PNGs) — click the GIF to view the full-resolution <a href="docs/hero-banner.svg">animated SVG</a>.</em></sub>
 
 </div>
 
@@ -121,6 +129,10 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ---
 
+<div align="center">
+  <img src="docs/grass-strip.svg" width="920" alt="Minecraft grass and cracked dirt streak heatmap divider" />
+</div>
+
 ## Open to Improvements & Contributions
 
 This project is **open to improvements, ideas, and PRs**! Some fun ideas if you want to contribute:
@@ -130,3 +142,11 @@ This project is **open to improvements, ideas, and PRs**! Some fun ideas if you 
 - Accessibility & tablet/foldable layout polish.
 
 Please keep any contributions **100% offline** (no `INTERNET` permission, no telemetry, no third-party image libraries) and add JVM unit tests for any new `domain/` logic.
+
+---
+
+## License & Minecraft Shout-Out
+
+- **Code License:** Released under the [MIT License](LICENSE).
+- **Minecraft-Inspired Fan Project Notice:** Inspired by Minecraft's iconic inventory UI, grass blocks, advancements, and SMP meme culture. Built purely as a **free, non-commercial, 100% offline** personal & community habit tracker — no monetization, no ads, no paid distribution. All pixel mascots and UI panels are original code-drawn recreations.
+- *NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.*
