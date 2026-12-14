@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">searching for a streak that doesnt exist</string>
+    <string name="launcher_label">streak not found</string>
+    <string name="widget_1x1_description">compact mascot head and daily streak count</string>
+    <string name="widget_2x1_description">streak count + top 2 courses progress with +1 episode tap</string>
+    <string name="widget_4x2_description">mascot, streak, KPI bar, 9-slot hotbar, and top 2 courses</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <!-- Pixel mascot head centered in adaptive icon safe zone -->
+    <path android:fillColor="#3B312B" android:pathData="M4,4h8v2h-8z" />
+    <path android:fillColor="#7B2FBE" android:pathData="M4,6h8v1h-8z" />
+    <path android:fillColor="#C6C6C6" android:pathData="M7,6h2v1h-2z" />
+    <path android:fillColor="#E6C3A5" android:pathData="M4,7h8v5h-8z" />
+    <path android:fillColor="#141418" android:pathData="M5,8h1v1h-1z M10,8h1v1h-1z M6,10h4v1h-4z" />
+</vector>

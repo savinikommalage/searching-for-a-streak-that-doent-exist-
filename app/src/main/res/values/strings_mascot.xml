@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- All mascot dialogue in one file, grouped by state. Lowercase, deadpan, kind. -->
+
+    <string-array name="mascot_check_in">
+        <item>mined it. that counts.</item>
+        <item>ok that was kinda w</item>
+        <item>streak spotted in the wild</item>
+        <item>solid block placement</item>
+        <item>xp orb collected. nice.</item>
+    </string-array>
+
+    <string-array name="mascot_idle">
+        <item>can you lock in</item>
+        <item>still looking for a streak</item>
+        <item>one block at a time</item>
+        <item>no pressure. just one tap.</item>
+        <item>inventory is ready</item>
+    </string-array>
+
+    <string-array name="mascot_evening_risk">
+        <item>night is coming. mobs spawn at dark.</item>
+        <item>sun is going down. quick check-in.</item>
+        <item>place a torch. log one thing.</item>
+        <item>still time before midnight</item>
+    </string-array>
+
+    <string-array name="mascot_broken">
+        <item>you respawned. keep inventory is on.</item>
+        <item>streak reset. your progress stayed.</item>
+        <item>back at spawn. gear is intact.</item>
+    </string-array>
+
+    <string-array name="mascot_kpi_done">
+        <item>mace: tick off a kpi or get bonked</item>
+        <item>mace: weighted bar going up</item>
+        <item>mace: solid month. keep ticking.</item>
+    </string-array>
+
+    <string-array name="mascot_doc_100">
+        <item>wembu: golden frame unlocked. clean.</item>
+        <item>wembu: read 100%. built different.</item>
+        <item>wembu: doc finished. easy.</item>
+    </string-array>
+
+    <string-array name="mascot_course_finished">
+        <item>py glace: whole course cleared. huge.</item>
+        <item>py glace: next episode? none left.</item>
+        <item>py glace: honestly id rate that 10/10</item>
+    </string-array>
+
+    <string-array name="mascot_welcome">
+        <item>i am you. day 1.</item>
+        <item>no pre-filled grind. all yours.</item>
+    </string-array>
+
+    <string-array name="mascot_empty">
+        <item>nothing crafted yet. tap craft.</item>
+        <item>chest is empty. add your first item.</item>
+        <item>quiet server today. craft something.</item>
+    </string-array>
+
+    <!-- Guaranteed <= 28 chars for 2x1 widget speech bubble -->
+    <string-array name="mascot_widget_short">
+        <item>can you lock in</item>
+        <item>mined it. that counts.</item>
+        <item>one tap saves the day</item>
+        <item>night is coming</item>
+        <item>built different tbh</item>
+    </string-array>
+</resources>
