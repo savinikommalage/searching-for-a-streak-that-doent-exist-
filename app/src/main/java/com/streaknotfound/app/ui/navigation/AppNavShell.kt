@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -166,16 +167,8 @@ fun AppNavShell(repository: TrackerRepository) {
                                 val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(repository))
                                 HomeScreen(
                                     viewModel = vm,
-                                    onOpenCraft = { type ->
-                                        navController.navigate(Routes.craft(type)) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                    onOpenSettings = {
-                                        navController.navigate(Routes.SETTINGS) {
-                                            launchSingleTop = true
-                                        }
-                                    },
+                                    onOpenCraft = { type -> navController.navigateToTab(Routes.craft(type)) },
+                                    onOpenSettings = { navController.navigateToTab(Routes.SETTINGS) },
                                     onOpenKpiSummary = {
                                         navController.navigate(Routes.KPI_SUMMARY) {
                                             launchSingleTop = true
@@ -250,13 +243,7 @@ fun AppNavShell(repository: TrackerRepository) {
                     if (currentRoute != Routes.DEBUG && currentRoute != Routes.KPI_SUMMARY) {
                         BottomNavBar(
                             currentRoute = currentRoute,
-                            onNavigate = { route ->
-                                navController.navigate(route) {
-                                    popUpTo(Routes.HOME) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            onNavigate = { route -> navController.navigateToTab(route) }
                         )
                     }
                 }
@@ -283,6 +270,15 @@ fun AppNavShell(repository: TrackerRepository) {
                 .align(Alignment.TopCenter)
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         )
+    }
+}
+
+// tabs opened without this popUpTo leave home unmapped, so going home later restores the tab instead
+private fun NavHostController.navigateToTab(route: String) {
+    navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 
