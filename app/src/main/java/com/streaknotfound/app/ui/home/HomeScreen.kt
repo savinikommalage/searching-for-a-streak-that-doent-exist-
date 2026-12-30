@@ -83,6 +83,7 @@ fun HomeScreen(
     var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
     var editingHabit by remember { mutableStateOf<StreakEntity?>(null) }
     var editingIdea by remember { mutableStateOf<IdeaEntity?>(null) }
+    var editingDoc by remember { mutableStateOf<DocumentEntity?>(null) }
 
     Column(
         modifier = modifier
@@ -328,7 +329,8 @@ fun HomeScreen(
                                 doc = doc,
                                 onTapBlock = { block -> viewModel.tapDocBlock(doc, block) },
                                 onMinus10 = { viewModel.stepDoc(doc, -1) },
-                                onPlus10 = { viewModel.stepDoc(doc, 1) }
+                                onPlus10 = { viewModel.stepDoc(doc, 1) },
+                                onEdit = { editingDoc = doc }
                             )
                         }
                     }
@@ -445,6 +447,21 @@ fun HomeScreen(
             onDelete = {
                 viewModel.deleteHabit(streak.id)
                 editingHabit = null
+            }
+        )
+    }
+
+    editingDoc?.let { doc ->
+        EditDocumentDialog(
+            doc = doc,
+            onDismiss = { editingDoc = null },
+            onSave = { title ->
+                viewModel.renameDoc(doc, title)
+                editingDoc = null
+            },
+            onDelete = {
+                viewModel.deleteDoc(doc)
+                editingDoc = null
             }
         )
     }
@@ -963,7 +980,8 @@ private fun DocumentCard(
     doc: DocumentEntity,
     onTapBlock: (Int) -> Unit,
     onMinus10: () -> Unit,
-    onPlus10: () -> Unit
+    onPlus10: () -> Unit,
+    onEdit: () -> Unit
 ) {
     val isComplete = ProgressBounds.isDocComplete(doc.progressPercent)
     val filledBlocks = (doc.progressPercent / ProgressBounds.DOC_STEP).coerceIn(0, 10)
@@ -1012,6 +1030,12 @@ private fun DocumentCard(
                 onClick = onMinus10,
                 style = McButtonStyle.SLOT,
                 enabled = doc.progressPercent > 0,
+                compact = true
+            )
+            McButton(
+                text = "EDIT",
+                onClick = onEdit,
+                style = McButtonStyle.STONE,
                 compact = true
             )
             McButton(
@@ -1692,6 +1716,62 @@ private fun EditIdeaDialog(
             McButton(
                 text = "DELETE IDEA",
                 onClick = onDelete,
+                style = McButtonStyle.DANGER,
+                compact = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditDocumentDialog(
+    doc: DocumentEntity,
+    onDismiss: () -> Unit,
+    onSave: (title: String) -> Unit,
+    onDelete: () -> Unit
+) {
+    var title by remember(doc) { mutableStateOf(doc.title) }
+    var confirmingDelete by remember(doc) { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        McStonePanel(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "EDIT DOC",
+                style = StreakType.headlineMd,
+                color = StreakPalette.OnSurfaceStone
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            McInputField(
+                value = title,
+                onValueChange = { title = it },
+                label = "document title"
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                McButton(
+                    text = "CANCEL",
+                    onClick = onDismiss,
+                    style = McButtonStyle.SLOT,
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+                McButton(
+                    text = "SAVE",
+                    onClick = { onSave(title) },
+                    style = McButtonStyle.PRIMARY,
+                    enabled = title.isNotBlank(),
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            McButton(
+                text = if (confirmingDelete) "TAP AGAIN TO DELETE" else "DELETE DOC",
+                onClick = { if (confirmingDelete) onDelete() else confirmingDelete = true },
                 style = McButtonStyle.DANGER,
                 compact = true,
                 modifier = Modifier.fillMaxWidth()
