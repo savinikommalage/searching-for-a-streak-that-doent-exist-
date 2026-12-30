@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.streaknotfound.app.data.local.dao.AchievementDao
 import com.streaknotfound.app.data.local.dao.CourseDao
 import com.streaknotfound.app.data.local.dao.DocumentDao
+import com.streaknotfound.app.data.local.dao.IdeaDao
 import com.streaknotfound.app.data.local.dao.KpiDao
 import com.streaknotfound.app.data.local.dao.ProgressLogDao
 import com.streaknotfound.app.data.local.dao.SourceDao
@@ -15,6 +17,7 @@ import com.streaknotfound.app.data.local.dao.StreakDao
 import com.streaknotfound.app.data.local.entity.AchievementUnlockEntity
 import com.streaknotfound.app.data.local.entity.CourseEntity
 import com.streaknotfound.app.data.local.entity.DocumentEntity
+import com.streaknotfound.app.data.local.entity.IdeaEntity
 import com.streaknotfound.app.data.local.entity.KpiArchiveEntity
 import com.streaknotfound.app.data.local.entity.KpiEntity
 import com.streaknotfound.app.data.local.entity.ProgressLogEntity
@@ -30,9 +33,10 @@ import com.streaknotfound.app.data.local.entity.StreakEntity
         KpiEntity::class,
         KpiArchiveEntity::class,
         ProgressLogEntity::class,
-        AchievementUnlockEntity::class
+        AchievementUnlockEntity::class,
+        IdeaEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,9 +47,27 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun kpiDao(): KpiDao
     abstract fun progressLogDao(): ProgressLogDao
     abstract fun achievementDao(): AchievementDao
+    abstract fun ideaDao(): IdeaDao
 
     companion object {
         const val DB_NAME = "streak_not_found.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ideas` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isDone` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         val DEFAULT_SOURCES = listOf(
             SourceEntity(id = 1, name = "IFS Academy", colorIndex = 0),
@@ -62,6 +84,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         private fun buildDatabase(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

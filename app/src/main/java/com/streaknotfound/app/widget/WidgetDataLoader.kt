@@ -36,6 +36,13 @@ data class WidgetHotbarSlot(
     val isDoneToday: Boolean
 )
 
+data class WidgetHabitItem(
+    val id: Long,
+    val name: String,
+    val icon: IconId,
+    val isDoneToday: Boolean
+)
+
 data class FullWidgetSnapshot(
     val streakCount: Int,
     val checkedInToday: Boolean,
@@ -46,7 +53,9 @@ data class FullWidgetSnapshot(
     val kpiWeightedPercent: Int,
     val kpiFilledSegments: Int,
     val hotbarSlots: List<WidgetHotbarSlot>,
+    val habits: List<WidgetHabitItem>,
     val topCourses: List<WidgetCourseItem>,
+    val widgetCourses: List<WidgetCourseItem>,
     val nextUnfinishedDoc: WidgetDocItem?
 )
 
@@ -79,11 +88,20 @@ object WidgetDataLoader {
             )
         }
 
-        val sortedCourses = courses.sortedWith(
+        val widgetHabits = streaks.take(5).map { s ->
+            WidgetHabitItem(
+                id = s.id,
+                name = s.name,
+                icon = IconId.fromKey(s.icon),
+                isDoneToday = s.id in doneStreakIds
+            )
+        }
+
+        val allSortedCourses = courses.sortedWith(
             compareBy<com.streaknotfound.app.data.local.entity.CourseEntity> {
                 ProgressBounds.isCourseComplete(it.doneEpisodes, it.totalEpisodes)
             }.thenByDescending { it.updatedAtMillis }
-        ).take(2).map { c ->
+        ).map { c ->
             WidgetCourseItem(
                 id = c.id,
                 name = c.name,
@@ -92,6 +110,8 @@ object WidgetDataLoader {
                 isComplete = ProgressBounds.isCourseComplete(c.doneEpisodes, c.totalEpisodes)
             )
         }
+        val sortedCourses = allSortedCourses.take(2)
+        val widgetCourses = allSortedCourses.take(4)
 
         val nextDoc = docs
             .firstOrNull { !ProgressBounds.isDocComplete(it.progressPercent) }
@@ -137,7 +157,9 @@ object WidgetDataLoader {
             kpiWeightedPercent = kpiSummary.weightedPercent,
             kpiFilledSegments = (kpiSummary.weightedPercent / 10).coerceIn(0, 10),
             hotbarSlots = hotbarSlots,
+            habits = widgetHabits,
             topCourses = sortedCourses,
+            widgetCourses = widgetCourses,
             nextUnfinishedDoc = nextDoc
         )
     }

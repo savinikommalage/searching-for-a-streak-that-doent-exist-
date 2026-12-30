@@ -48,6 +48,8 @@ import com.streaknotfound.app.designsystem.mcPanel
 import com.streaknotfound.app.notifications.NotificationHelper
 import com.streaknotfound.app.notifications.ReminderScheduler
 import com.streaknotfound.app.ui.debug.DebugToolsBadge
+import com.streaknotfound.app.widget.CoursesWidgetReceiver
+import com.streaknotfound.app.widget.HabitsWidgetReceiver
 import com.streaknotfound.app.widget.StreakWidget1x1Receiver
 import com.streaknotfound.app.widget.StreakWidget2x1Receiver
 import com.streaknotfound.app.widget.StreakWidget4x2Receiver
@@ -215,6 +217,30 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    McButton(
+                        text = "PIN COURSES",
+                        onClick = {
+                            statusMessage = requestPinWidget(context, CoursesWidgetReceiver::class.java, "courses")
+                        },
+                        style = McButtonStyle.PRIMARY,
+                        compact = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    McButton(
+                        text = "PIN HABITS",
+                        onClick = {
+                            statusMessage = requestPinWidget(context, HabitsWidgetReceiver::class.java, "habits")
+                        },
+                        style = McButtonStyle.PRIMARY,
+                        compact = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             // Notifications Panel
@@ -250,7 +276,11 @@ fun SettingsScreen(
                     McButton(
                         text = if (prefs.dailyReminderEnabled) "ON" else "OFF",
                         onClick = {
-                            repository.prefs.setDailyReminder(!prefs.dailyReminderEnabled)
+                            val next = !prefs.dailyReminderEnabled
+                            repository.prefs.setDailyReminder(next)
+                            if (next && !hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             ReminderScheduler.syncAll(context, repository.prefs.current)
                         },
                         style = if (prefs.dailyReminderEnabled) McButtonStyle.PRIMARY else McButtonStyle.SLOT,
@@ -304,13 +334,39 @@ fun SettingsScreen(
                     McButton(
                         text = if (prefs.eveningNudgeEnabled) "ON" else "OFF",
                         onClick = {
-                            repository.prefs.setEveningNudgeEnabled(!prefs.eveningNudgeEnabled)
+                            val next = !prefs.eveningNudgeEnabled
+                            repository.prefs.setEveningNudgeEnabled(next)
+                            if (next && !hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             ReminderScheduler.syncAll(context, repository.prefs.current)
                         },
                         style = if (prefs.eveningNudgeEnabled) McButtonStyle.PRIMARY else McButtonStyle.SLOT,
                         compact = true
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                McButton(
+                    text = "SEND TEST NOTIFICATION",
+                    onClick = {
+                        hasNotifPermission = NotificationHelper.hasPermission(context)
+                        if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            val sent = NotificationHelper.showTestNotification(context)
+                            statusMessage = if (sent) {
+                                "test notification sent."
+                            } else {
+                                "enable notifications in android system settings first."
+                            }
+                        }
+                    },
+                    style = McButtonStyle.DARK,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // JSON Backup Panel

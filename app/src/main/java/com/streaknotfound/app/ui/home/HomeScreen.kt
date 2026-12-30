@@ -20,25 +20,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.streaknotfound.app.data.local.entity.CourseEntity
 import com.streaknotfound.app.data.local.entity.DocumentEntity
+import com.streaknotfound.app.data.local.entity.IdeaEntity
 import com.streaknotfound.app.data.local.entity.KpiEntity
 import com.streaknotfound.app.data.local.entity.SourceEntity
+import com.streaknotfound.app.data.local.entity.StreakEntity
 import com.streaknotfound.app.designsystem.CrewBanner
 import com.streaknotfound.app.designsystem.DialogueStrings
 import com.streaknotfound.app.designsystem.MascotSprite
 import com.streaknotfound.app.designsystem.McButton
 import com.streaknotfound.app.designsystem.McButtonStyle
 import com.streaknotfound.app.designsystem.McCheckbox
+import com.streaknotfound.app.designsystem.McInputField
 import com.streaknotfound.app.designsystem.McStonePanel
 import com.streaknotfound.app.designsystem.PixelItemIcon
 import com.streaknotfound.app.designsystem.RgbSplitText
@@ -53,6 +63,8 @@ import com.streaknotfound.app.designsystem.mcPanel
 import com.streaknotfound.app.designsystem.mcSlotInset
 import com.streaknotfound.app.domain.ProgressBounds
 import com.streaknotfound.app.domain.model.DialogueState
+import com.streaknotfound.app.domain.model.GoalType
+import com.streaknotfound.app.domain.model.IconId
 import com.streaknotfound.app.domain.model.MascotId
 import com.streaknotfound.app.domain.model.MascotPose
 
@@ -67,6 +79,10 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = StreakThemeDefaults.colors
     val context = LocalContext.current
+
+    var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
+    var editingHabit by remember { mutableStateOf<StreakEntity?>(null) }
+    var editingIdea by remember { mutableStateOf<IdeaEntity?>(null) }
 
     Column(
         modifier = modifier
@@ -186,6 +202,45 @@ fun HomeScreen(
 
             // 4. Tab Content
             when (state.selectedTab) {
+                HomeTab.HABITS -> {
+                    item(key = "habits_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "YOUR HABITS (${state.habits.count { it.isDoneToday }}/${state.habits.size})",
+                                style = StreakType.labelMd,
+                                color = colors.onBackground
+                            )
+                            McButton(
+                                text = "+ ADD HABIT",
+                                onClick = { onOpenCraft("streak") },
+                                style = McButtonStyle.STONE,
+                                compact = true
+                            )
+                        }
+                    }
+                    if (state.habits.isEmpty()) {
+                        item(key = "habits_empty") {
+                            EmptyInventoryCard(
+                                message = "no habits yet. add a daily streak like github commits.",
+                                ctaLabel = "+ CRAFT HABIT",
+                                onCta = { onOpenCraft("streak") }
+                            )
+                        }
+                    } else {
+                        items(state.habits, key = { "habit_${it.streak.id}" }) { habit ->
+                            HabitCard(
+                                habit = habit,
+                                onToggle = { viewModel.toggleHotbarSlot(habit.streak) },
+                                onEdit = { editingHabit = habit.streak }
+                            )
+                        }
+                    }
+                }
+
                 HomeTab.LEARN -> {
                     item(key = "learn_banner") {
                         CrewBanner(
@@ -221,7 +276,8 @@ fun HomeScreen(
                                 course = course,
                                 source = source,
                                 onIncrement = { viewModel.incrementCourse(course) },
-                                onUndo = { viewModel.undoCourse(course) }
+                                onUndo = { viewModel.undoCourse(course) },
+                                onEdit = { editingCourse = course }
                             )
                         }
                     }
@@ -326,12 +382,86 @@ fun HomeScreen(
                         }
                     }
                 }
+
+                HomeTab.IDEAS -> {
+                    item(key = "ideas_quick_add") {
+                        IdeaQuickAddCard(
+                            onSave = { title, note -> viewModel.addIdea(title, note) }
+                        )
+                    }
+                    if (state.ideas.isEmpty()) {
+                        item(key = "ideas_empty") {
+                            McStonePanel(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "no ideas saved yet. jot down app ideas above whenever they hit.",
+                                    style = StreakType.bodyMd,
+                                    color = StreakPalette.OnSurfaceStone
+                                )
+                            }
+                        }
+                    } else {
+                        items(state.ideas, key = { "idea_${it.id}" }) { idea ->
+                            IdeaCard(
+                                idea = idea,
+                                onToggleDone = { viewModel.toggleIdeaDone(idea.id) },
+                                onEdit = { editingIdea = idea },
+                                onDelete = { viewModel.deleteIdea(idea.id) }
+                            )
+                        }
+                    }
+                }
             }
 
             item(key = "bottom_spacer") {
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
+    }
+
+    editingCourse?.let { course ->
+        EditCourseDialog(
+            course = course,
+            sources = state.sources,
+            onDismiss = { editingCourse = null },
+            onSave = { name, sourceId, total, done ->
+                viewModel.updateCourse(course.id, name, sourceId, total, done)
+                editingCourse = null
+            },
+            onDelete = {
+                viewModel.deleteCourse(course.id)
+                editingCourse = null
+            }
+        )
+    }
+
+    editingHabit?.let { streak ->
+        EditHabitDialog(
+            streak = streak,
+            onDismiss = { editingHabit = null },
+            onSave = { name, icon, goalType, weeklyTarget ->
+                viewModel.updateHabit(streak.id, name, icon, goalType, weeklyTarget)
+                editingHabit = null
+            },
+            onDelete = {
+                viewModel.deleteHabit(streak.id)
+                editingHabit = null
+            }
+        )
+    }
+
+    editingIdea?.let { idea ->
+        EditIdeaDialog(
+            idea = idea,
+            onDismiss = { editingIdea = null },
+            onSave = { title, note ->
+                viewModel.updateIdea(idea.id, title, note)
+                editingIdea = null
+            },
+            onDelete = {
+                viewModel.deleteIdea(idea.id)
+                editingIdea = null
+            }
+        )
     }
 }
 
@@ -633,8 +763,8 @@ private fun HomeTabBar(
         modifier = Modifier
             .fillMaxWidth()
             .mcPanel(backgroundColor = StreakPalette.SurfaceStone, shadowOffset = 3.dp)
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         HomeTab.entries.forEach { tab ->
             val isSelected = tab == selected
@@ -644,17 +774,20 @@ private fun HomeTabBar(
                     .background(if (isSelected) StreakPalette.Primary else StreakPalette.SurfaceSlot)
                     .border(2.dp, StreakPalette.Outline)
                     .clickable { onSelect(tab) }
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 9.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = when (tab) {
+                        HomeTab.HABITS -> "HABITS"
                         HomeTab.LEARN -> "LEARN"
                         HomeTab.DOCS -> "DOCS"
                         HomeTab.KPIS -> "KPIs"
+                        HomeTab.IDEAS -> "IDEAS"
                     },
-                    style = StreakType.labelMd,
-                    color = if (isSelected) StreakPalette.OnPrimary else StreakPalette.OnSurfaceSlot
+                    style = StreakType.pixelSm,
+                    color = if (isSelected) StreakPalette.OnPrimary else StreakPalette.OnSurfaceSlot,
+                    maxLines = 1
                 )
             }
         }
@@ -728,7 +861,8 @@ private fun CourseCard(
     course: CourseEntity,
     source: SourceEntity?,
     onIncrement: () -> Unit,
-    onUndo: () -> Unit
+    onUndo: () -> Unit,
+    onEdit: () -> Unit
 ) {
     val fraction = ProgressBounds.courseProgressFraction(course.doneEpisodes, course.totalEpisodes)
     val isComplete = ProgressBounds.isCourseComplete(course.doneEpisodes, course.totalEpisodes)
@@ -795,15 +929,24 @@ private fun CourseCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            McButton(
-                text = "UNDO",
-                onClick = onUndo,
-                style = McButtonStyle.SLOT,
-                enabled = course.doneEpisodes > 0,
-                compact = true
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                McButton(
+                    text = "UNDO",
+                    onClick = onUndo,
+                    style = McButtonStyle.SLOT,
+                    enabled = course.doneEpisodes > 0,
+                    compact = true
+                )
+                McButton(
+                    text = "EDIT",
+                    onClick = onEdit,
+                    style = McButtonStyle.DARK,
+                    compact = true
+                )
+            }
             McButton(
                 text = if (isComplete) "CLEARED" else "+1 EPISODE",
                 onClick = onIncrement,
@@ -1017,5 +1160,542 @@ private fun EmptyInventoryCard(
             style = McButtonStyle.PRIMARY,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun HabitCard(
+    habit: HabitItemUi,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit
+) {
+    val goalLabel = if (habit.streak.goalType == GoalType.WEEKLY.name) {
+        "weekly • ${habit.streak.weeklyTarget}d/wk"
+    } else {
+        "daily habit"
+    }
+
+    McStonePanel(
+        modifier = Modifier.fillMaxWidth(),
+        goldFrame = habit.isDoneToday
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .then(
+                        if (habit.isDoneToday) {
+                            Modifier
+                                .background(StreakPalette.PrimaryDeep)
+                                .border(2.dp, StreakPalette.PrimaryGlow)
+                        } else {
+                            Modifier.mcSlotInset(bevelWidth = 2.dp, borderWidth = 1.dp)
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                PixelItemIcon(icon = habit.icon, modifier = Modifier.size(24.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = habit.streak.name,
+                    style = StreakType.titleMd,
+                    color = StreakPalette.OnSurfaceStone
+                )
+                Text(
+                    text = if (habit.isDoneToday) "$goalLabel • done today" else goalLabel,
+                    style = StreakType.labelSm,
+                    color = if (habit.isDoneToday) StreakPalette.Grass else StreakPalette.Outline
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            McButton(
+                text = "EDIT",
+                onClick = onEdit,
+                style = McButtonStyle.DARK,
+                compact = true
+            )
+            McButton(
+                text = if (habit.isDoneToday) "DONE ✓" else "CHECK IN",
+                onClick = onToggle,
+                style = if (habit.isDoneToday) McButtonStyle.SLOT else McButtonStyle.PRIMARY,
+                compact = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun IdeaQuickAddCard(
+    onSave: (String, String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    McStonePanel(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "QUICK IDEA",
+            style = StreakType.headlineMd,
+            color = StreakPalette.OnSurfaceStone
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        McInputField(
+            value = title,
+            onValueChange = { title = it },
+            label = "app / project idea",
+            placeholder = "e.g. offline pomodoro widget"
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        McInputField(
+            value = note,
+            onValueChange = { note = it },
+            label = "short note (optional)",
+            placeholder = "rough thoughts, stack, why...",
+            singleLine = false,
+            minLines = 2
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        McButton(
+            text = "+ SAVE IDEA",
+            onClick = {
+                if (title.isNotBlank()) {
+                    onSave(title, note)
+                    title = ""
+                    note = ""
+                }
+            },
+            style = McButtonStyle.PRIMARY,
+            enabled = title.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun IdeaCard(
+    idea: IdeaEntity,
+    onToggleDone: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    McStonePanel(
+        modifier = Modifier.fillMaxWidth(),
+        goldFrame = idea.isDone
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            McCheckbox(checked = idea.isDone, onToggle = onToggleDone)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = idea.title,
+                    style = StreakType.titleMd.copy(
+                        textDecoration = if (idea.isDone) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    color = StreakPalette.OnSurfaceStone
+                )
+                if (idea.note.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = idea.note,
+                        style = StreakType.bodyMd,
+                        color = StreakPalette.OnSurfaceStone
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
+        ) {
+            McButton(
+                text = "EDIT",
+                onClick = onEdit,
+                style = McButtonStyle.DARK,
+                compact = true
+            )
+            McButton(
+                text = "DEL",
+                onClick = onDelete,
+                style = McButtonStyle.DANGER,
+                compact = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditCourseDialog(
+    course: CourseEntity,
+    sources: List<SourceEntity>,
+    onDismiss: () -> Unit,
+    onSave: (name: String, sourceId: Long?, totalEpisodes: Int, doneEpisodes: Int) -> Unit,
+    onDelete: () -> Unit
+) {
+    var name by remember(course) { mutableStateOf(course.name) }
+    var totalText by remember(course) { mutableStateOf(course.totalEpisodes.toString()) }
+    var doneText by remember(course) { mutableStateOf(course.doneEpisodes.toString()) }
+    var selectedSourceId by remember(course) { mutableStateOf(course.sourceId) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        McStonePanel(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = "EDIT COURSE",
+                style = StreakType.headlineMd,
+                color = StreakPalette.OnSurfaceStone
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            McInputField(
+                value = name,
+                onValueChange = { name = it },
+                label = "course title",
+                placeholder = "course name"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                McInputField(
+                    value = doneText,
+                    onValueChange = { doneText = it.filter(Char::isDigit) },
+                    label = "done eps",
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f)
+                )
+                McInputField(
+                    value = totalText,
+                    onValueChange = { totalText = it.filter(Char::isDigit) },
+                    label = "total eps",
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (sources.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "SOURCE",
+                    style = StreakType.pixelSm,
+                    color = StreakPalette.OnSurfaceStone
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sources.forEach { src ->
+                        val active = src.id == selectedSourceId
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    if (active) StreakPalette.sourceColor(src.colorIndex)
+                                    else StreakPalette.SurfaceSlot
+                                )
+                                .border(2.dp, StreakPalette.Outline)
+                                .clickable { selectedSourceId = src.id }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = src.name,
+                                style = StreakType.labelSm,
+                                color = if (active) StreakPalette.OnPrimary else StreakPalette.OnSurfaceSlot
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                McButton(
+                    text = "CANCEL",
+                    onClick = onDismiss,
+                    style = McButtonStyle.SLOT,
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+                McButton(
+                    text = "SAVE",
+                    onClick = {
+                        val trimmed = name.trim()
+                        if (trimmed.isNotEmpty()) {
+                            val total = (totalText.toIntOrNull() ?: course.totalEpisodes).coerceAtLeast(1)
+                            val done = (doneText.toIntOrNull() ?: course.doneEpisodes).coerceIn(0, total)
+                            onSave(trimmed, selectedSourceId, total, done)
+                        }
+                    },
+                    style = McButtonStyle.PRIMARY,
+                    enabled = name.isNotBlank(),
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            if (!confirmDelete) {
+                McButton(
+                    text = "DELETE COURSE",
+                    onClick = { confirmDelete = true },
+                    style = McButtonStyle.DANGER,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                McButton(
+                    text = "TAP AGAIN TO DELETE",
+                    onClick = onDelete,
+                    style = McButtonStyle.DANGER,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditHabitDialog(
+    streak: StreakEntity,
+    onDismiss: () -> Unit,
+    onSave: (name: String, icon: IconId, goalType: GoalType, weeklyTarget: Int) -> Unit,
+    onDelete: () -> Unit
+) {
+    var name by remember(streak) { mutableStateOf(streak.name) }
+    var selectedIcon by remember(streak) { mutableStateOf(IconId.fromKey(streak.icon)) }
+    var goalType by remember(streak) {
+        mutableStateOf(
+            if (streak.goalType == GoalType.WEEKLY.name) GoalType.WEEKLY else GoalType.DAILY
+        )
+    }
+    var weeklyTargetText by remember(streak) { mutableStateOf(streak.weeklyTarget.toString()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        McStonePanel(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = "EDIT HABIT",
+                style = StreakType.headlineMd,
+                color = StreakPalette.OnSurfaceStone
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            McInputField(
+                value = name,
+                onValueChange = { name = it },
+                label = "habit name",
+                placeholder = "e.g. github commit"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "ICON",
+                style = StreakType.pixelSm,
+                color = StreakPalette.OnSurfaceStone
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconId.entries.take(9).forEach { icon ->
+                    val picked = icon == selectedIcon
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .then(
+                                if (picked) {
+                                    Modifier
+                                        .background(StreakPalette.PrimaryDeep)
+                                        .border(2.dp, StreakPalette.PrimaryGlow)
+                                } else {
+                                    Modifier.mcSlotInset(bevelWidth = 2.dp, borderWidth = 1.dp)
+                                }
+                            )
+                            .clickable { selectedIcon = icon },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PixelItemIcon(icon = icon, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GoalType.entries.forEach { g ->
+                    val active = g == goalType
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(if (active) StreakPalette.Primary else StreakPalette.SurfaceSlot)
+                            .border(2.dp, StreakPalette.Outline)
+                            .clickable { goalType = g }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = g.name,
+                            style = StreakType.labelSm,
+                            color = if (active) StreakPalette.OnPrimary else StreakPalette.OnSurfaceSlot
+                        )
+                    }
+                }
+            }
+            if (goalType == GoalType.WEEKLY) {
+                Spacer(modifier = Modifier.height(8.dp))
+                McInputField(
+                    value = weeklyTargetText,
+                    onValueChange = { weeklyTargetText = it.filter(Char::isDigit) },
+                    label = "days per week (1-7)",
+                    keyboardType = KeyboardType.Number
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                McButton(
+                    text = "CANCEL",
+                    onClick = onDismiss,
+                    style = McButtonStyle.SLOT,
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+                McButton(
+                    text = "SAVE",
+                    onClick = {
+                        val trimmed = name.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onSave(
+                                trimmed,
+                                selectedIcon,
+                                goalType,
+                                weeklyTargetText.toIntOrNull()?.coerceIn(1, 7) ?: 1
+                            )
+                        }
+                    },
+                    style = McButtonStyle.PRIMARY,
+                    enabled = name.isNotBlank(),
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            if (!confirmDelete) {
+                McButton(
+                    text = "DELETE HABIT",
+                    onClick = { confirmDelete = true },
+                    style = McButtonStyle.DANGER,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                McButton(
+                    text = "TAP AGAIN TO DELETE",
+                    onClick = onDelete,
+                    style = McButtonStyle.DANGER,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditIdeaDialog(
+    idea: IdeaEntity,
+    onDismiss: () -> Unit,
+    onSave: (title: String, note: String) -> Unit,
+    onDelete: () -> Unit
+) {
+    var title by remember(idea) { mutableStateOf(idea.title) }
+    var note by remember(idea) { mutableStateOf(idea.note) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        McStonePanel(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "EDIT IDEA",
+                style = StreakType.headlineMd,
+                color = StreakPalette.OnSurfaceStone
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            McInputField(
+                value = title,
+                onValueChange = { title = it },
+                label = "idea title",
+                placeholder = "app idea"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            McInputField(
+                value = note,
+                onValueChange = { note = it },
+                label = "note",
+                placeholder = "details...",
+                singleLine = false,
+                minLines = 3
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                McButton(
+                    text = "CANCEL",
+                    onClick = onDismiss,
+                    style = McButtonStyle.SLOT,
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+                McButton(
+                    text = "SAVE",
+                    onClick = {
+                        if (title.isNotBlank()) onSave(title, note)
+                    },
+                    style = McButtonStyle.PRIMARY,
+                    enabled = title.isNotBlank(),
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            McButton(
+                text = "DELETE IDEA",
+                onClick = onDelete,
+                style = McButtonStyle.DANGER,
+                compact = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

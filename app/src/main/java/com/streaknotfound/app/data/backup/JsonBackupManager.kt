@@ -17,10 +17,11 @@ data class BackupPayload(
     val kpis: List<KpiBackupDto> = emptyList(),
     val kpiArchives: List<KpiArchiveBackupDto> = emptyList(),
     val progressLogs: List<ProgressLogBackupDto> = emptyList(),
-    val achievements: List<AchievementBackupDto> = emptyList()
+    val achievements: List<AchievementBackupDto> = emptyList(),
+    val ideas: List<IdeaBackupDto> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }
 
@@ -99,6 +100,16 @@ data class ProgressLogBackupDto(
 data class AchievementBackupDto(
     val achievementId: String,
     val unlockedAtMillis: Long
+)
+
+@Serializable
+data class IdeaBackupDto(
+    val id: Long,
+    val title: String,
+    val note: String = "",
+    val isDone: Boolean = false,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long
 )
 
 @Serializable

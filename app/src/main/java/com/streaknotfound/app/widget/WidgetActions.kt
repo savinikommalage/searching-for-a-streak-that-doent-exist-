@@ -26,6 +26,8 @@ object WidgetUpdater {
         runCatching { StreakWidget1x1().updateAll(appContext) }
         runCatching { StreakWidget2x1().updateAll(appContext) }
         runCatching { StreakWidget4x2().updateAll(appContext) }
+        runCatching { CoursesWidget().updateAll(appContext) }
+        runCatching { HabitsWidget().updateAll(appContext) }
     }
 }
 

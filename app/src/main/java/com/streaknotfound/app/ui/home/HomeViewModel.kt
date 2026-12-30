@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.streaknotfound.app.data.local.entity.CourseEntity
 import com.streaknotfound.app.data.local.entity.DocumentEntity
+import com.streaknotfound.app.data.local.entity.IdeaEntity
 import com.streaknotfound.app.data.local.entity.KpiEntity
 import com.streaknotfound.app.data.local.entity.SourceEntity
 import com.streaknotfound.app.data.local.entity.StreakEntity
@@ -15,6 +16,7 @@ import com.streaknotfound.app.domain.ProgressBounds
 import com.streaknotfound.app.domain.StreakCalculator
 import com.streaknotfound.app.domain.XpCalculator
 import com.streaknotfound.app.domain.model.DialogueState
+import com.streaknotfound.app.domain.model.GoalType
 import com.streaknotfound.app.domain.model.IconId
 import com.streaknotfound.app.domain.model.KpiItemInput
 import com.streaknotfound.app.domain.model.KpiSummary
@@ -30,10 +32,18 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 enum class HomeTab {
+    HABITS,
     LEARN,
     DOCS,
-    KPIS
+    KPIS,
+    IDEAS
 }
+
+data class HabitItemUi(
+    val streak: StreakEntity,
+    val icon: IconId,
+    val isDoneToday: Boolean
+)
 
 data class HotbarSlotUi(
     val slotIndex: Int,
@@ -52,13 +62,15 @@ data class HomeUiState(
     val xpProgress: XpProgress = XpCalculator.calculateProgress(0),
     val dialogueState: DialogueState = DialogueState.IDLE,
     val hotbarSlots: List<HotbarSlotUi> = emptyList(),
-    val selectedTab: HomeTab = HomeTab.LEARN,
+    val habits: List<HabitItemUi> = emptyList(),
+    val selectedTab: HomeTab = HomeTab.HABITS,
     val sources: List<SourceEntity> = emptyList(),
     val selectedSourceFilterId: Long? = null,
     val courses: List<CourseEntity> = emptyList(),
     val documents: List<DocumentEntity> = emptyList(),
     val kpis: List<KpiEntity> = emptyList(),
     val kpiSummary: KpiSummary = KpiCalculator.calculate(emptyList()),
+    val ideas: List<IdeaEntity> = emptyList(),
     val lastActionHint: String? = null
 )
 
@@ -66,7 +78,7 @@ class HomeViewModel(
     private val repository: TrackerRepository
 ) : ViewModel() {
 
-    private val selectedTab = MutableStateFlow(HomeTab.LEARN)
+    private val selectedTab = MutableStateFlow(HomeTab.HABITS)
     private val selectedSourceFilterId = MutableStateFlow<Long?>(null)
     private val transientDialogue = MutableStateFlow<DialogueState?>(null)
     private val lastActionHint = MutableStateFlow<String?>(null)
@@ -85,9 +97,10 @@ class HomeViewModel(
         repository.progressLogs,
         repository.achievementUnlocks,
         repository.prefs.state,
-        repository.clockRevision
-    ) { logs, unlocks, prefs, _ ->
-        Triple(logs, unlocks, prefs)
+        repository.clockRevision,
+        repository.ideas
+    ) { logs, unlocks, prefs, _, ideas ->
+        LogAndPrefData(logs, unlocks, prefs, ideas)
     }
 
     private val uiControlsFlow = combine(
@@ -103,7 +116,11 @@ class HomeViewModel(
         baseDataFlow,
         logAndPrefFlow,
         uiControlsFlow
-    ) { data, (logs, unlocks, prefs), controls ->
+    ) { data, aux, controls ->
+        val logs = aux.logs
+        val unlocks = aux.unlocks
+        val prefs = aux.prefs
+        val ideas = aux.ideas
         val today = repository.clock.today()
         val nowDateTime = repository.clock.nowDateTime()
         val period = repository.clock.currentPeriod()
@@ -128,6 +145,14 @@ class HomeViewModel(
                 streak = streak,
                 icon = streak?.let { IconId.fromKey(it.icon) },
                 isDoneToday = streak != null && streak.id in doneStreakIds
+            )
+        }
+
+        val habits = data.streaks.map { streak ->
+            HabitItemUi(
+                streak = streak,
+                icon = IconId.fromKey(streak.icon),
+                isDoneToday = streak.id in doneStreakIds
             )
         }
 
@@ -160,6 +185,7 @@ class HomeViewModel(
             xpProgress = xpProgress,
             dialogueState = controls.dialogue ?: defaultDialogue,
             hotbarSlots = hotbarSlots,
+            habits = habits,
             selectedTab = controls.tab,
             sources = data.sources,
             selectedSourceFilterId = controls.sourceFilterId,
@@ -167,6 +193,7 @@ class HomeViewModel(
             documents = data.documents,
             kpis = periodKpis,
             kpiSummary = kpiSummary,
+            ideas = ideas,
             lastActionHint = controls.hint
         )
     }.stateIn(
@@ -219,6 +246,80 @@ class HomeViewModel(
             if (repository.undoCourseEpisode(course.id)) {
                 lastActionHint.value = "${course.name}: undone"
             }
+        }
+    }
+
+    fun updateCourse(
+        courseId: Long,
+        name: String,
+        sourceId: Long?,
+        totalEpisodes: Int,
+        doneEpisodes: Int
+    ) {
+        viewModelScope.launch {
+            if (repository.updateCourse(courseId, name, sourceId, totalEpisodes, doneEpisodes)) {
+                lastActionHint.value = "updated course: ${name.trim()}"
+            }
+        }
+    }
+
+    fun deleteCourse(courseId: Long) {
+        viewModelScope.launch {
+            repository.deleteCourse(courseId)
+            lastActionHint.value = "course removed"
+        }
+    }
+
+    fun updateHabit(
+        streakId: Long,
+        name: String,
+        icon: IconId,
+        goalType: GoalType,
+        weeklyTarget: Int
+    ) {
+        viewModelScope.launch {
+            if (repository.updateStreak(streakId, name, icon, goalType, weeklyTarget)) {
+                lastActionHint.value = "updated habit: ${name.trim()}"
+            }
+        }
+    }
+
+    fun deleteHabit(streakId: Long) {
+        viewModelScope.launch {
+            repository.deleteStreak(streakId)
+            lastActionHint.value = "habit removed"
+        }
+    }
+
+    fun addIdea(title: String, note: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            repository.addIdea(trimmed, note)
+            lastActionHint.value = "saved idea: $trimmed"
+        }
+    }
+
+    fun updateIdea(id: Long, title: String, note: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            if (repository.updateIdea(id, trimmed, note)) {
+                lastActionHint.value = "updated idea: $trimmed"
+            }
+        }
+    }
+
+    fun toggleIdeaDone(id: Long) {
+        viewModelScope.launch {
+            repository.toggleIdeaDone(id)
+        }
+    }
+
+    fun deleteIdea(id: Long) {
+        viewModelScope.launch {
+            repository.deleteIdea(id)
+            lastActionHint.value = "idea removed"
         }
     }
 
@@ -282,6 +383,13 @@ class HomeViewModel(
         val courses: List<CourseEntity>,
         val documents: List<DocumentEntity>,
         val kpis: List<KpiEntity>
+    )
+
+    private data class LogAndPrefData(
+        val logs: List<com.streaknotfound.app.data.local.entity.ProgressLogEntity>,
+        val unlocks: List<com.streaknotfound.app.data.local.entity.AchievementUnlockEntity>,
+        val prefs: com.streaknotfound.app.data.prefs.UserPrefs,
+        val ideas: List<IdeaEntity>
     )
 
     private data class UiControls(

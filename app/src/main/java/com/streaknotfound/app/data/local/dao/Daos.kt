@@ -8,6 +8,7 @@ import androidx.room.Update
 import com.streaknotfound.app.data.local.entity.AchievementUnlockEntity
 import com.streaknotfound.app.data.local.entity.CourseEntity
 import com.streaknotfound.app.data.local.entity.DocumentEntity
+import com.streaknotfound.app.data.local.entity.IdeaEntity
 import com.streaknotfound.app.data.local.entity.KpiArchiveEntity
 import com.streaknotfound.app.data.local.entity.KpiEntity
 import com.streaknotfound.app.data.local.entity.ProgressLogEntity
@@ -204,5 +205,32 @@ interface AchievementDao {
     suspend fun insertAll(entities: List<AchievementUnlockEntity>)
 
     @Query("DELETE FROM achievement_unlocks")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface IdeaDao {
+    @Query("SELECT * FROM ideas ORDER BY isDone ASC, updatedAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<IdeaEntity>>
+
+    @Query("SELECT * FROM ideas ORDER BY id ASC")
+    suspend fun getAll(): List<IdeaEntity>
+
+    @Query("SELECT * FROM ideas WHERE id = :id")
+    suspend fun getById(id: Long): IdeaEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: IdeaEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<IdeaEntity>)
+
+    @Update
+    suspend fun update(entity: IdeaEntity)
+
+    @Query("DELETE FROM ideas WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM ideas")
     suspend fun deleteAll()
 }

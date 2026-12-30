@@ -6,6 +6,7 @@ import com.streaknotfound.app.data.backup.ArchivedKpiSnapshotItem
 import com.streaknotfound.app.data.backup.BackupPayload
 import com.streaknotfound.app.data.backup.CourseBackupDto
 import com.streaknotfound.app.data.backup.DocumentBackupDto
+import com.streaknotfound.app.data.backup.IdeaBackupDto
 import com.streaknotfound.app.data.backup.JsonBackupSerializer
 import com.streaknotfound.app.data.backup.KpiArchiveBackupDto
 import com.streaknotfound.app.data.backup.KpiBackupDto
@@ -16,6 +17,7 @@ import com.streaknotfound.app.data.local.AppDatabase
 import com.streaknotfound.app.data.local.entity.AchievementUnlockEntity
 import com.streaknotfound.app.data.local.entity.CourseEntity
 import com.streaknotfound.app.data.local.entity.DocumentEntity
+import com.streaknotfound.app.data.local.entity.IdeaEntity
 import com.streaknotfound.app.data.local.entity.KpiArchiveEntity
 import com.streaknotfound.app.data.local.entity.KpiEntity
 import com.streaknotfound.app.data.local.entity.ProgressLogEntity
@@ -78,6 +80,7 @@ class TrackerRepository(
     val kpiArchives: Flow<List<KpiArchiveEntity>> = db.kpiDao().observeArchives()
     val progressLogs: Flow<List<ProgressLogEntity>> = db.progressLogDao().observeAll()
     val achievementUnlocks: Flow<List<AchievementUnlockEntity>> = db.achievementDao().observeAll()
+    val ideas: Flow<List<IdeaEntity>> = db.ideaDao().observeAll()
 
     fun observeKpisForPeriod(period: String): Flow<List<KpiEntity>> =
         db.kpiDao().observeByPeriod(period)
@@ -107,6 +110,28 @@ class TrackerRepository(
         )
         onDataChanged()
         return id
+    }
+
+    suspend fun updateStreak(
+        id: Long,
+        name: String,
+        icon: IconId,
+        goalType: GoalType,
+        weeklyTarget: Int = 1
+    ): Boolean {
+        val existing = db.streakDao().getById(id) ?: return false
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Streak name cannot be blank" }
+        db.streakDao().update(
+            existing.copy(
+                name = trimmed,
+                icon = icon.key,
+                goalType = goalType.name,
+                weeklyTarget = weeklyTarget.coerceIn(1, 7)
+            )
+        )
+        onDataChanged()
+        return true
     }
 
     suspend fun deleteStreak(id: Long) {
@@ -184,6 +209,33 @@ class TrackerRepository(
         )
         onDataChanged()
         return id
+    }
+
+    suspend fun updateCourse(
+        courseId: Long,
+        name: String,
+        sourceId: Long?,
+        totalEpisodes: Int,
+        doneEpisodes: Int,
+        icon: IconId? = null
+    ): Boolean {
+        val existing = db.courseDao().getById(courseId) ?: return false
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Course name cannot be blank" }
+        val safeTotal = ProgressBounds.sanitizeTotalEpisodes(totalEpisodes)
+        val safeDone = ProgressBounds.clampDoneEpisodes(doneEpisodes, safeTotal)
+        db.courseDao().update(
+            existing.copy(
+                name = trimmed,
+                sourceId = sourceId,
+                totalEpisodes = safeTotal,
+                doneEpisodes = safeDone,
+                icon = icon?.key ?: existing.icon,
+                updatedAtMillis = clock.nowEpochMillis()
+            )
+        )
+        onDataChanged()
+        return true
     }
 
     suspend fun deleteCourse(id: Long) {
@@ -401,6 +453,57 @@ class TrackerRepository(
         return archiveId
     }
 
+    // --- Ideas ---
+
+    suspend fun addIdea(title: String, note: String = ""): Long {
+        val trimmed = title.trim()
+        require(trimmed.isNotEmpty()) { "Idea title cannot be blank" }
+        val now = clock.nowEpochMillis()
+        val id = db.ideaDao().insert(
+            IdeaEntity(
+                title = trimmed,
+                note = note.trim(),
+                isDone = false,
+                createdAtMillis = now,
+                updatedAtMillis = now
+            )
+        )
+        onDataChanged()
+        return id
+    }
+
+    suspend fun updateIdea(id: Long, title: String, note: String): Boolean {
+        val existing = db.ideaDao().getById(id) ?: return false
+        val trimmed = title.trim()
+        require(trimmed.isNotEmpty()) { "Idea title cannot be blank" }
+        db.ideaDao().update(
+            existing.copy(
+                title = trimmed,
+                note = note.trim(),
+                updatedAtMillis = clock.nowEpochMillis()
+            )
+        )
+        onDataChanged()
+        return true
+    }
+
+    suspend fun toggleIdeaDone(id: Long): Boolean {
+        val existing = db.ideaDao().getById(id) ?: return false
+        db.ideaDao().update(
+            existing.copy(
+                isDone = !existing.isDone,
+                updatedAtMillis = clock.nowEpochMillis()
+            )
+        )
+        onDataChanged()
+        return true
+    }
+
+    suspend fun deleteIdea(id: Long) {
+        db.ideaDao().deleteById(id)
+        onDataChanged()
+    }
+
     // --- Backup / Restore / Reset ---
 
     suspend fun exportJson(): String {
@@ -462,6 +565,9 @@ class TrackerRepository(
             },
             achievements = db.achievementDao().getAll().map {
                 AchievementBackupDto(it.achievementId, it.unlockedAtMillis)
+            },
+            ideas = db.ideaDao().getAll().map {
+                IdeaBackupDto(it.id, it.title, it.note, it.isDone, it.createdAtMillis, it.updatedAtMillis)
             }
         )
         return JsonBackupSerializer.encode(payload)
@@ -481,6 +587,7 @@ class TrackerRepository(
                 db.kpiDao().deleteAllArchives()
                 db.progressLogDao().deleteAll()
                 db.achievementDao().deleteAll()
+                db.ideaDao().deleteAll()
 
                 val sourcesToRestore = parsed.sources.ifEmpty {
                     AppDatabase.DEFAULT_SOURCES.map { SourceBackupDto(it.id, it.name, it.colorIndex) }
@@ -556,6 +663,11 @@ class TrackerRepository(
                         AchievementUnlockEntity(it.achievementId, it.unlockedAtMillis)
                     }
                 )
+                db.ideaDao().insertAll(
+                    parsed.ideas.map {
+                        IdeaEntity(it.id, it.title, it.note, it.isDone, it.createdAtMillis, it.updatedAtMillis)
+                    }
+                )
             }
             prefs.setDarkTheme(parsed.darkTheme)
             onDataChanged()
@@ -572,6 +684,7 @@ class TrackerRepository(
             db.kpiDao().deleteAllArchives()
             db.progressLogDao().deleteAll()
             db.achievementDao().deleteAll()
+            db.ideaDao().deleteAll()
             db.sourceDao().insertAll(AppDatabase.DEFAULT_SOURCES)
         }
         prefs.resetAll()

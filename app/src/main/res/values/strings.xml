@@ -5,4 +5,8 @@
     <string name="widget_1x1_description">compact mascot head and daily streak count</string>
     <string name="widget_2x1_description">streak count + top 2 courses progress with +1 episode tap</string>
     <string name="widget_4x2_description">mascot, streak, KPI bar, 9-slot hotbar, and top 2 courses</string>
+    <string name="widget_courses_label">courses</string>
+    <string name="widget_courses_description">top 4 courses with one-tap +1 episode progress</string>
+    <string name="widget_habits_label">habits</string>
+    <string name="widget_habits_description">habits list with names and one-tap daily check-in</string>
 </resources>

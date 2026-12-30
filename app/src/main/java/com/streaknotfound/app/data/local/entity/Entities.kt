@@ -101,3 +101,13 @@ data class AchievementUnlockEntity(
     @PrimaryKey val achievementId: String,
     val unlockedAtMillis: Long
 )
+
+@Entity(tableName = "ideas")
+data class IdeaEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val note: String = "",
+    val isDone: Boolean = false,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long
+)

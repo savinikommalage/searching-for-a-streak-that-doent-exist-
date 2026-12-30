@@ -3,6 +3,7 @@ package com.streaknotfound.app.domain
 import com.streaknotfound.app.data.backup.BackupPayload
 import com.streaknotfound.app.data.backup.CourseBackupDto
 import com.streaknotfound.app.data.backup.DocumentBackupDto
+import com.streaknotfound.app.data.backup.IdeaBackupDto
 import com.streaknotfound.app.data.backup.JsonBackupSerializer
 import com.streaknotfound.app.data.backup.KpiBackupDto
 import com.streaknotfound.app.data.backup.SourceBackupDto
@@ -72,5 +73,37 @@ class MascotDialogueAndBackupTest {
 
         val invalidVersion = JsonBackupSerializer.decodeAndSanitize("""{"schemaVersion": 99}""")
         assertTrue(invalidVersion.isFailure)
+    }
+
+    @Test
+    fun `schemaVersion 1 json without ideas field imports cleanly and v2 ideas round trip`() {
+        val v1Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAtMillis": 1798634637665,
+              "darkTheme": true,
+              "streaks": [{"id": 1, "name": "Daily Episode", "icon": "potion", "goalType": "DAILY", "weeklyTarget": 3, "hotbarOrder": 0, "createdEpochDay": 20817}],
+              "sources": [{"id": 1, "name": "IFS Academy", "colorIndex": 0}],
+              "courses": [{"id": 2, "name": "IFS FSM Essentials", "sourceId": 1, "totalEpisodes": 47, "doneEpisodes": 27, "icon": "mace", "updatedAtMillis": 1798573667276}],
+              "documents": [],
+              "kpis": [],
+              "kpiArchives": [],
+              "progressLogs": [],
+              "achievements": []
+            }
+        """.trimIndent()
+        val decodedV1 = JsonBackupSerializer.decodeAndSanitize(v1Json).getOrThrow()
+        assertEquals(1, decodedV1.streaks.size)
+        assertEquals(27, decodedV1.courses.first().doneEpisodes)
+        assertTrue(decodedV1.ideas.isEmpty())
+
+        val v2Payload = BackupPayload(
+            ideas = listOf(
+                IdeaBackupDto(1, "Offline Habit Widget", "keep it simple", false, 100L, 100L)
+            )
+        )
+        val decodedV2 = JsonBackupSerializer.decodeAndSanitize(JsonBackupSerializer.encode(v2Payload)).getOrThrow()
+        assertEquals(1, decodedV2.ideas.size)
+        assertEquals("Offline Habit Widget", decodedV2.ideas.first().title)
     }
 }

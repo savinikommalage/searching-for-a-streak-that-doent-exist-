@@ -19,6 +19,7 @@ object NotificationHelper {
     const val CHANNEL_ID = "streak_reminders"
     private const val DAILY_NOTIF_ID = 1001
     private const val EVENING_NOTIF_ID = 1002
+    private const val TEST_NOTIF_ID = 1003
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -59,6 +60,17 @@ object NotificationHelper {
             title = "streak not found",
             body = "night is coming. mobs spawn at dark. check in."
         )
+    }
+
+    fun showTestNotification(context: Context): Boolean {
+        if (!hasPermission(context)) return false
+        postNotification(
+            context = context,
+            id = TEST_NOTIF_ID,
+            title = "streak not found",
+            body = "notifications are working. lock in."
+        )
+        return true
     }
 
     private fun postNotification(context: Context, id: Int, title: String, body: String) {
