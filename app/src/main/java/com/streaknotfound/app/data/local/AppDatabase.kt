@@ -70,8 +70,8 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val DEFAULT_SOURCES = listOf(
-            SourceEntity(id = 1, name = "IFS Academy", colorIndex = 0),
-            SourceEntity(id = 2, name = "OmniByte", colorIndex = 1)
+            SourceEntity(id = 1, name = "YouTube", colorIndex = 0),
+            SourceEntity(id = 2, name = "Coursera", colorIndex = 1)
         )
 
         @Volatile
@@ -89,10 +89,10 @@ abstract class AppDatabase : RoomDatabase() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
                         db.execSQL(
-                            "INSERT INTO sources (id, name, colorIndex) VALUES (1, 'IFS Academy', 0)"
+                            "INSERT INTO sources (id, name, colorIndex) VALUES (1, 'YouTube', 0)"
                         )
                         db.execSQL(
-                            "INSERT INTO sources (id, name, colorIndex) VALUES (2, 'OmniByte', 1)"
+                            "INSERT INTO sources (id, name, colorIndex) VALUES (2, 'Coursera', 1)"
                         )
                     }
                 })
