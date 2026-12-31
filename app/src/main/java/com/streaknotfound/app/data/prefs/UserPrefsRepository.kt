@@ -13,7 +13,8 @@ data class UserPrefs(
     val dailyReminderEnabled: Boolean = true,
     val dailyReminderMinutes: Int = 9 * 60,
     val eveningNudgeEnabled: Boolean = true,
-    val lastAcknowledgedBrokenDate: String? = null
+    val lastAcknowledgedBrokenDate: String? = null,
+    val notifPermissionAsked: Boolean = false
 )
 
 class UserPrefsRepository(context: Context) {
@@ -33,7 +34,8 @@ class UserPrefsRepository(context: Context) {
         dailyReminderEnabled = prefs.getBoolean(KEY_DAILY_REMINDER_ENABLED, true),
         dailyReminderMinutes = prefs.getInt(KEY_DAILY_REMINDER_MINUTES, 9 * 60),
         eveningNudgeEnabled = prefs.getBoolean(KEY_EVENING_NUDGE_ENABLED, true),
-        lastAcknowledgedBrokenDate = prefs.getString(KEY_LAST_BROKEN_ACK, null)
+        lastAcknowledgedBrokenDate = prefs.getString(KEY_LAST_BROKEN_ACK, null),
+        notifPermissionAsked = prefs.getBoolean(KEY_NOTIF_PERMISSION_ASKED, false)
     )
 
     private fun update(block: SharedPreferences.Editor.() -> Unit) {
@@ -62,6 +64,8 @@ class UserPrefsRepository(context: Context) {
     fun clearBrokenStreakAck() =
         update { remove(KEY_LAST_BROKEN_ACK) }
 
+    fun setNotifPermissionAsked() = update { putBoolean(KEY_NOTIF_PERMISSION_ASKED, true) }
+
     fun resetAll() = update { clear() }
 
     companion object {
@@ -72,5 +76,6 @@ class UserPrefsRepository(context: Context) {
         private const val KEY_DAILY_REMINDER_MINUTES = "daily_reminder_minutes"
         private const val KEY_EVENING_NUDGE_ENABLED = "evening_nudge_enabled"
         private const val KEY_LAST_BROKEN_ACK = "last_broken_ack"
+        private const val KEY_NOTIF_PERMISSION_ASKED = "notif_permission_asked"
     }
 }

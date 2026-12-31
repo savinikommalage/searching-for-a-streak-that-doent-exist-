@@ -1,6 +1,7 @@
 package com.streaknotfound.app.domain
 
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
@@ -28,7 +29,7 @@ object ReminderLogic {
                 .atTime(LocalTime.of(safeHour, safeMinute))
                 .atZone(now.zone)
         }
-        return Duration.between(now, target).toMillis().coerceAtLeast(1_000L)
+        return ceilMillis(Duration.between(now, target)).coerceAtLeast(1_000L)
     }
 
     fun millisUntilNextMidnightRollover(now: ZonedDateTime): Long {
@@ -36,7 +37,16 @@ object ReminderLogic {
             .plusDays(1)
             .atTime(LocalTime.of(0, 1))
             .atZone(now.zone)
-        return Duration.between(now, nextRollover).toMillis().coerceAtLeast(1_000L)
+        return ceilMillis(Duration.between(now, nextRollover)).coerceAtLeast(1_000L)
+    }
+
+    // rounding down would fire just before the target and reschedule for the same minute
+    private fun ceilMillis(duration: Duration): Long = duration.plusNanos(999_999).toMillis()
+
+    fun isMissedToday(scheduledAtMillis: Long?, now: ZonedDateTime): Boolean {
+        if (scheduledAtMillis == null) return false
+        val scheduled = Instant.ofEpochMilli(scheduledAtMillis).atZone(now.zone)
+        return !scheduled.isAfter(now) && scheduled.toLocalDate() == now.toLocalDate()
     }
 
     fun shouldPostDailyReminder(enabled: Boolean, checkedInToday: Boolean): Boolean =

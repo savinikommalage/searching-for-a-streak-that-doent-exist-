@@ -1,10 +1,14 @@
 package com.streaknotfound.app.ui.settings
 
 import android.Manifest
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -35,6 +39,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.streaknotfound.app.data.repository.TrackerRepository
 import com.streaknotfound.app.designsystem.McButton
@@ -72,18 +78,45 @@ fun SettingsScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var secretTapCount by remember { mutableIntStateOf(0) }
-    var hasNotifPermission by remember { mutableStateOf(NotificationHelper.hasPermission(context)) }
+    var notifMessage by remember { mutableStateOf<String?>(null) }
+    var canNotify by remember { mutableStateOf(NotificationHelper.canNotify(context)) }
+    var canExact by remember { mutableStateOf(ReminderScheduler.canScheduleExact(context)) }
+    var rationaleBeforeRequest by remember { mutableStateOf(false) }
+
+    LifecycleResumeEffect(Unit) {
+        canNotify = NotificationHelper.canNotify(context)
+        canExact = ReminderScheduler.canScheduleExact(context)
+        onPauseOrDispose { }
+    }
+
+    fun openSettings(intent: Intent) {
+        runCatching { context.startActivity(intent) }
+            .onFailure { notifMessage = "could not open android settings." }
+    }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        hasNotifPermission = granted
-        statusMessage = if (granted) {
+        canNotify = NotificationHelper.canNotify(context)
+        notifMessage = if (granted) {
             "notifications allowed. reminders armed."
         } else {
-            "notifications denied in system settings."
+            "notifications are off. reminders can't show."
+        }
+        // no rationale before or after means android refused without showing the prompt
+        if (!granted && !rationaleBeforeRequest && !shouldShowNotifRationale(context)) {
+            openSettings(NotificationHelper.settingsIntent(context))
         }
         ReminderScheduler.syncAll(context, repository.prefs.current)
+    }
+
+    fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasPermission(context)) {
+            rationaleBeforeRequest = shouldShowNotifRationale(context)
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openSettings(NotificationHelper.settingsIntent(context))
+        }
     }
 
     Column(
@@ -252,11 +285,37 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
-                if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (!canNotify) {
                     McButton(
                         text = "ALLOW NOTIFICATIONS",
-                        onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        onClick = { allowNotifications() },
                         style = McButtonStyle.PRIMARY,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                if (!canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    (prefs.dailyReminderEnabled || prefs.eveningNudgeEnabled)
+                ) {
+                    Text(
+                        text = "reminders can be up to an hour late until exact alarms are allowed.",
+                        style = StreakType.bodyMd,
+                        color = StreakPalette.OnSurfaceStone
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    McButton(
+                        text = "ALLOW EXACT TIMES",
+                        onClick = {
+                            openSettings(
+                                Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.fromParts("package", context.packageName, null)
+                                )
+                            )
+                        },
+                        style = McButtonStyle.DARK,
+                        compact = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -278,10 +337,8 @@ fun SettingsScreen(
                         onClick = {
                             val next = !prefs.dailyReminderEnabled
                             repository.prefs.setDailyReminder(next)
-                            if (next && !hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                            ReminderScheduler.syncAll(context, repository.prefs.current)
+                            if (next && !canNotify) allowNotifications()
+                            ReminderScheduler.scheduleDailyReminder(context, repository.prefs.current)
                         },
                         style = if (prefs.dailyReminderEnabled) McButtonStyle.PRIMARY else McButtonStyle.SLOT,
                         compact = true
@@ -301,7 +358,7 @@ fun SettingsScreen(
                                     text = label,
                                     onClick = {
                                         repository.prefs.setDailyReminder(true, mins)
-                                        ReminderScheduler.syncAll(context, repository.prefs.current)
+                                        ReminderScheduler.scheduleDailyReminder(context, repository.prefs.current)
                                     },
                                     style = if (active) McButtonStyle.DARK else McButtonStyle.SLOT,
                                     compact = true,
@@ -336,10 +393,8 @@ fun SettingsScreen(
                         onClick = {
                             val next = !prefs.eveningNudgeEnabled
                             repository.prefs.setEveningNudgeEnabled(next)
-                            if (next && !hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                            ReminderScheduler.syncAll(context, repository.prefs.current)
+                            if (next && !canNotify) allowNotifications()
+                            ReminderScheduler.scheduleEveningNudge(context, repository.prefs.current)
                         },
                         style = if (prefs.eveningNudgeEnabled) McButtonStyle.PRIMARY else McButtonStyle.SLOT,
                         compact = true
@@ -351,22 +406,25 @@ fun SettingsScreen(
                 McButton(
                     text = "SEND TEST NOTIFICATION",
                     onClick = {
-                        hasNotifPermission = NotificationHelper.hasPermission(context)
-                        if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        canNotify = NotificationHelper.canNotify(context)
+                        notifMessage = if (NotificationHelper.showTestNotification(context)) {
+                            "test notification sent."
                         } else {
-                            val sent = NotificationHelper.showTestNotification(context)
-                            statusMessage = if (sent) {
-                                "test notification sent."
-                            } else {
-                                "enable notifications in android system settings first."
-                            }
+                            "notifications are blocked. tap allow notifications above."
                         }
                     },
                     style = McButtonStyle.DARK,
                     compact = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                notifMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = message,
+                        style = StreakType.labelSm,
+                        color = StreakPalette.PrimaryDeep
+                    )
+                }
             }
 
             // JSON Backup Panel
@@ -509,3 +567,7 @@ private fun requestPinWidget(context: Context, receiverClass: Class<*>, label: S
         "launcher doesn't support in-app pinning; add $label from home screen Widgets"
     }
 }
+
+private fun shouldShowNotifRationale(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context is Activity &&
+        ActivityCompat.shouldShowRequestPermissionRationale(context, Manifest.permission.POST_NOTIFICATIONS)
