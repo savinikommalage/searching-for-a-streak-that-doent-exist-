@@ -45,7 +45,7 @@ Most habit apps want you to make an account, pay a subscription, and download 80
 ## What's Inside
 
 - **9-Slot Minecraft Hotbar** — Tap a slot to check in your daily/weekly habits, earn XP, and watch `STREAK NOT FOUND` flip to `STREAK FOUND: n`.
-- **LEARN (`py glace`)** — Track courses by source (`IFS Academy`, `OmniByte`, or add your own) with `+1 episode` and `undo`.
+- **LEARN (`py glace`)** — Track courses by source (`YouTube`, `Coursera`, or add your own) with `+1 episode` and `undo`.
 - **DOCS (`wembu`)** — Add reading items by title and tap through a 10-block progress bar (`+10%` per block). Hit **100%** to unlock the **gold bevel frame**.
 - **KPIs (`mace`)** — Monthly goals with points, weighted `%`, a redstone warning if weights don't add up to 100%, and **Monthly Summary + Archive & Reset**.
 - **Grass & Cracked-Dirt Heatmap** — Green grass blocks for days you showed up, cracked dirt for days you missed.
