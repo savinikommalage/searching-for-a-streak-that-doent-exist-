@@ -44,4 +44,39 @@ class ReminderLogicTest {
         assertFalse(ReminderLogic.shouldPostEveningNudge(enabled = true, checkedInToday = true))
         assertFalse(ReminderLogic.shouldPostEveningNudge(enabled = false, checkedInToday = false))
     }
+
+    @Test
+    fun `overdue alarm from earlier today is missed`() {
+        val utc = ZoneId.of("UTC")
+        val scheduled = ZonedDateTime.of(2026, 12, 14, 18, 0, 0, 0, utc)
+        assertTrue(ReminderLogic.isMissedToday(scheduled.toInstant().toEpochMilli(), scheduled.plusMinutes(7)))
+        assertTrue(ReminderLogic.isMissedToday(scheduled.toInstant().toEpochMilli(), scheduled))
+    }
+
+    @Test
+    fun `future or stale or absent alarms are not missed`() {
+        val utc = ZoneId.of("UTC")
+        val scheduled = ZonedDateTime.of(2026, 12, 14, 18, 0, 0, 0, utc)
+        val millis = scheduled.toInstant().toEpochMilli()
+        assertFalse(ReminderLogic.isMissedToday(millis, scheduled.minusMinutes(1)))
+        assertFalse(ReminderLogic.isMissedToday(millis, scheduled.plusHours(7)))
+        assertFalse(ReminderLogic.isMissedToday(null, scheduled))
+    }
+
+    @Test
+    fun `missed check uses the local day not the UTC day`() {
+        val ny = ZoneId.of("America/New_York")
+        // 18:00 and 23:30 in New York fall on different UTC dates
+        val scheduled = ZonedDateTime.of(2026, 12, 14, 18, 0, 0, 0, ny)
+        assertTrue(
+            ReminderLogic.isMissedToday(scheduled.toInstant().toEpochMilli(), scheduled.withHour(23).withMinute(30))
+        )
+    }
+
+    @Test
+    fun `sub-millisecond delays round up so the alarm never lands early`() {
+        val utc = ZoneId.of("UTC")
+        val now = ZonedDateTime.of(2026, 12, 14, 8, 59, 0, 300, utc)
+        assertEquals(60_000L, ReminderLogic.millisUntilNextOccurrence(now, 9, 0))
+    }
 }

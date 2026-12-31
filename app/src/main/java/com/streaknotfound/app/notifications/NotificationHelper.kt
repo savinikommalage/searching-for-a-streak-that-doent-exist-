@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -44,6 +45,26 @@ object NotificationHelper {
         }
     }
 
+    fun canNotify(context: Context): Boolean =
+        NotificationManagerCompat.from(context).areNotificationsEnabled() && !isChannelBlocked(context)
+
+    private fun isChannelBlocked(context: Context): Boolean {
+        ensureChannel(context)
+        val channel = NotificationManagerCompat.from(context).getNotificationChannel(CHANNEL_ID)
+        return channel?.importance == NotificationManager.IMPORTANCE_NONE
+    }
+
+    fun settingsIntent(context: Context): Intent {
+        val appEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val intent = if (appEnabled && isChannelBlocked(context)) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+        } else {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        }
+        return intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+
     fun showDailyReminder(context: Context) {
         postNotification(
             context = context,
@@ -63,18 +84,17 @@ object NotificationHelper {
     }
 
     fun showTestNotification(context: Context): Boolean {
-        if (!hasPermission(context)) return false
-        postNotification(
+        if (!canNotify(context)) return false
+        return postNotification(
             context = context,
             id = TEST_NOTIF_ID,
             title = "streak not found",
             body = "notifications are working. lock in."
         )
-        return true
     }
 
-    private fun postNotification(context: Context, id: Int, title: String, body: String) {
-        if (!hasPermission(context)) return
+    private fun postNotification(context: Context, id: Int, title: String, body: String): Boolean {
+        if (!hasPermission(context)) return false
         ensureChannel(context)
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -96,8 +116,8 @@ object NotificationHelper {
             .setAutoCancel(true)
             .build()
 
-        runCatching {
+        return runCatching {
             NotificationManagerCompat.from(context).notify(id, notification)
-        }
+        }.isSuccess
     }
 }
