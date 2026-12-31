@@ -357,6 +357,20 @@ class HomeViewModel(
         }
     }
 
+    fun renameDoc(doc: DocumentEntity, title: String) {
+        viewModelScope.launch {
+            repository.renameDocument(doc.id, title)
+            lastActionHint.value = "${title.trim()}: renamed"
+        }
+    }
+
+    fun deleteDoc(doc: DocumentEntity) {
+        viewModelScope.launch {
+            repository.deleteDocument(doc.id)
+            lastActionHint.value = "${doc.title}: deleted"
+        }
+    }
+
     fun toggleKpi(kpi: KpiEntity) {
         viewModelScope.launch {
             val outcome = repository.toggleKpiDone(kpi.id)

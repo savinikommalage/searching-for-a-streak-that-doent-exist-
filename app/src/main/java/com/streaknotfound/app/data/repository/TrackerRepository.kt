@@ -308,6 +308,15 @@ class TrackerRepository(
         return id
     }
 
+    suspend fun renameDocument(id: Long, title: String) {
+        val trimmed = title.trim()
+        require(trimmed.isNotEmpty()) { "Document title cannot be blank" }
+        val doc = db.documentDao().getById(id) ?: return
+        // updatedAtMillis stays put so a rename does not reorder the queue
+        db.documentDao().update(doc.copy(title = trimmed))
+        onDataChanged()
+    }
+
     suspend fun deleteDocument(id: Long) {
         db.documentDao().deleteById(id)
         onDataChanged()
