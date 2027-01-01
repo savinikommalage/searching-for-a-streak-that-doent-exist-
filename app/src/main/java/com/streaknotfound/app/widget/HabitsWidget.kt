@@ -2,6 +2,8 @@ package com.streaknotfound.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,9 +43,10 @@ class HabitsWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataLoader.load(context)
+        val initial = WidgetDataLoader.refresh(context)
         provideContent {
-            HabitsWidgetContent(snapshot)
+            val latest by WidgetDataLoader.latest.collectAsState()
+            HabitsWidgetContent(latest ?: initial)
         }
     }
 }
@@ -112,10 +115,19 @@ private fun HabitsWidgetContent(snapshot: FullWidgetSnapshot) {
             }
         } else {
             snapshot.habits.forEachIndexed { idx, habit ->
-                WidgetHabitRow(habit = habit, cardBg = cardBg)
-                if (idx < snapshot.habits.lastIndex) {
-                    Spacer(modifier = GlanceModifier.height(4.dp))
+                // glance drops children past 10, so gaps are padding instead of spacers
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .defaultWeight()
+                        .padding(top = if (idx == 0) 0.dp else 4.dp)
+                ) {
+                    WidgetHabitRow(habit = habit, cardBg = cardBg)
                 }
+            }
+            // empty slots stop one or two rows from stretching over the whole widget
+            repeat(3 - snapshot.habits.size) {
+                Spacer(modifier = GlanceModifier.defaultWeight())
             }
         }
     }
@@ -128,16 +140,16 @@ private fun WidgetHabitRow(habit: WidgetHabitItem, cardBg: Color) {
     )
     Row(
         modifier = GlanceModifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .background(ColorProvider(cardBg))
             .clickable(toggleAction)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
             provider = ImageProvider(WidgetStyleHelper.iconDrawable(habit.icon)),
             contentDescription = habit.icon.label,
-            modifier = GlanceModifier.size(16.dp)
+            modifier = GlanceModifier.size(18.dp)
         )
         Spacer(modifier = GlanceModifier.width(6.dp))
         Text(
@@ -146,7 +158,7 @@ private fun WidgetHabitRow(habit: WidgetHabitItem, cardBg: Color) {
                 color = ColorProvider(
                     if (habit.isDoneToday) Color(0xFF80FF20) else Color(0xFFEAEAEF)
                 ),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             ),
             maxLines = 1,
@@ -162,7 +174,10 @@ private fun WidgetHabitRow(habit: WidgetHabitItem, cardBg: Color) {
                     )
                 )
                 .clickable(toggleAction)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(
+                    horizontal = 8.dp,
+                    vertical = 2.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -171,7 +186,7 @@ private fun WidgetHabitRow(habit: WidgetHabitItem, cardBg: Color) {
                     color = ColorProvider(
                         if (habit.isDoneToday) Color(0xFF80FF20) else Color(0xFFFFFFFF)
                     ),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1

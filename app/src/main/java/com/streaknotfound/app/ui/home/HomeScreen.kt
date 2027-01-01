@@ -67,6 +67,7 @@ import com.streaknotfound.app.domain.model.GoalType
 import com.streaknotfound.app.domain.model.IconId
 import com.streaknotfound.app.domain.model.MascotId
 import com.streaknotfound.app.domain.model.MascotPose
+import com.streaknotfound.app.widget.WidgetUpdater
 
 @Composable
 fun HomeScreen(
@@ -123,7 +124,10 @@ fun HomeScreen(
                     modifier = Modifier
                         .background(StreakPalette.SurfaceDark)
                         .border(2.dp, StreakPalette.Outline)
-                        .clickable { viewModel.toggleTheme() }
+                        .clickable {
+                            viewModel.toggleTheme()
+                            WidgetUpdater.requestUpdate(context)
+                        }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     Text(

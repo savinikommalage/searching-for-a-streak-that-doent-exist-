@@ -2,6 +2,8 @@ package com.streaknotfound.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -17,17 +19,18 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.layout.size
 import com.streaknotfound.app.MainActivity
 import com.streaknotfound.app.R
 
 class StreakWidget1x1 : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataLoader.load(context)
+        val initial = WidgetDataLoader.refresh(context)
         provideContent {
-            Widget1x1Content(snapshot)
+            val latest by WidgetDataLoader.latest.collectAsState()
+            Widget1x1Content(latest ?: initial)
         }
     }
 }
@@ -44,14 +47,14 @@ private fun Widget1x1Content(snapshot: FullWidgetSnapshot) {
             .fillMaxSize()
             .background(ImageProvider(bgRes))
             .clickable(actionStartActivity<MainActivity>())
-            .padding(6.dp),
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
             provider = ImageProvider(R.drawable.ic_mascot_main_head),
             contentDescription = "mascot",
-            modifier = GlanceModifier.size(28.dp)
+            modifier = GlanceModifier.fillMaxWidth().defaultWeight()
         )
         Spacer(modifier = GlanceModifier.height(4.dp))
         PixelStreakNumberGlance(
