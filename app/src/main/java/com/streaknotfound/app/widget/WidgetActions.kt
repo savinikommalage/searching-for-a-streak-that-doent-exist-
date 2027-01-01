@@ -23,6 +23,7 @@ object WidgetUpdater {
 
     suspend fun updateAllNow(context: Context) {
         val appContext = context.applicationContext
+        runCatching { WidgetDataLoader.refresh(appContext) }
         runCatching { StreakWidget1x1().updateAll(appContext) }
         runCatching { StreakWidget2x1().updateAll(appContext) }
         runCatching { StreakWidget4x2().updateAll(appContext) }

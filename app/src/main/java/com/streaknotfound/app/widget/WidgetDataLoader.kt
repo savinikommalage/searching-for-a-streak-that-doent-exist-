@@ -14,6 +14,11 @@ import com.streaknotfound.app.domain.model.IconId
 import com.streaknotfound.app.domain.model.KpiItemInput
 import com.streaknotfound.app.domain.model.WidgetVisualState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class WidgetCourseItem(
@@ -61,7 +66,16 @@ data class FullWidgetSnapshot(
 
 object WidgetDataLoader {
 
-    suspend fun load(context: Context): FullWidgetSnapshot = withContext(Dispatchers.IO) {
+    private val refreshMutex = Mutex()
+    private val _latest = MutableStateFlow<FullWidgetSnapshot?>(null)
+    val latest: StateFlow<FullWidgetSnapshot?> = _latest.asStateFlow()
+
+    // glance does not rerun provideGlance while a session is alive, so widgets observe latest instead
+    suspend fun refresh(context: Context): FullWidgetSnapshot = refreshMutex.withLock {
+        load(context).also { _latest.value = it }
+    }
+
+    private suspend fun load(context: Context): FullWidgetSnapshot = withContext(Dispatchers.IO) {
         val db = AppDatabase.getInstance(context)
         val prefs = UserPrefsRepository(context).current
         val clock = ClockProvider.appClock

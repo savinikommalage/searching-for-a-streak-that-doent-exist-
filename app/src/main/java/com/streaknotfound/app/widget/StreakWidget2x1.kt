@@ -2,6 +2,8 @@ package com.streaknotfound.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,9 +44,10 @@ class StreakWidget2x1 : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataLoader.load(context)
+        val initial = WidgetDataLoader.refresh(context)
         provideContent {
-            Widget2x1Content(snapshot)
+            val latest by WidgetDataLoader.latest.collectAsState()
+            Widget2x1Content(latest ?: initial)
         }
     }
 }
@@ -57,6 +60,7 @@ class StreakWidget2x1Receiver : GlanceAppWidgetReceiver() {
 private fun Widget2x1Content(snapshot: FullWidgetSnapshot) {
     val size = LocalSize.current
     val showBubble = size.height >= 120.dp
+    val showBigMascot = size.height >= 130.dp
     val bgRes = WidgetStyleHelper.panelDrawable(snapshot.visualState, snapshot.darkTheme)
     val fgColor = WidgetStyleHelper.primaryTextColor(snapshot.darkTheme)
     val cardBg = WidgetStyleHelper.innerCardColor(snapshot.darkTheme)
@@ -73,12 +77,14 @@ private fun Widget2x1Content(snapshot: FullWidgetSnapshot) {
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                provider = ImageProvider(R.drawable.ic_mascot_main_head),
-                contentDescription = "mascot",
-                modifier = GlanceModifier.size(22.dp)
-            )
-            Spacer(modifier = GlanceModifier.width(6.dp))
+            if (!showBigMascot) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_mascot_main_head),
+                    contentDescription = "mascot",
+                    modifier = GlanceModifier.size(22.dp)
+                )
+                Spacer(modifier = GlanceModifier.width(6.dp))
+            }
             Text(
                 text = snapshot.statusLabel,
                 style = TextStyle(
@@ -113,7 +119,7 @@ private fun Widget2x1Content(snapshot: FullWidgetSnapshot) {
             }
         } else {
             snapshot.topCourses.forEachIndexed { idx, course ->
-                WidgetCourseRow(course = course, cardBg = cardBg)
+                WidgetCourseRow(course = course, cardBg = cardBg, modifier = GlanceModifier.defaultWeight())
                 if (idx == 0 && snapshot.topCourses.size > 1) {
                     Spacer(modifier = GlanceModifier.height(3.dp))
                 }
@@ -136,26 +142,35 @@ private fun Widget2x1Content(snapshot: FullWidgetSnapshot) {
                 )
             }
         }
+
+        if (showBigMascot) {
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            Image(
+                provider = ImageProvider(R.drawable.ic_mascot_main_head),
+                contentDescription = "mascot",
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight()
+            )
+        }
     }
 }
 
 @Composable
-internal fun WidgetCourseRow(course: WidgetCourseItem, cardBg: Color) {
+internal fun WidgetCourseRow(course: WidgetCourseItem, cardBg: Color, modifier: GlanceModifier) {
     val incAction = actionRunCallback<IncrementCourseWidgetAction>(
         actionParametersOf(IncrementCourseWidgetAction.KEY_COURSE_ID to course.id)
     )
     Row(
-        modifier = GlanceModifier
+        modifier = modifier
             .fillMaxWidth()
             .background(ColorProvider(cardBg))
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = course.name,
             style = TextStyle(
                 color = ColorProvider(Color(0xFFEAEAEF)),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             ),
             maxLines = 1,
@@ -168,7 +183,7 @@ internal fun WidgetCourseRow(course: WidgetCourseItem, cardBg: Color) {
                 color = ColorProvider(
                     if (course.isComplete) Color(0xFF80FF20) else Color(0xFFB76EFC)
                 ),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             ),
             maxLines = 1
@@ -183,7 +198,10 @@ internal fun WidgetCourseRow(course: WidgetCourseItem, cardBg: Color) {
                     )
                 )
                 .then(if (!course.isComplete) GlanceModifier.clickable(incAction) else GlanceModifier)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(
+                    horizontal = 8.dp,
+                    vertical = 2.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -192,7 +210,7 @@ internal fun WidgetCourseRow(course: WidgetCourseItem, cardBg: Color) {
                     color = ColorProvider(
                         if (course.isComplete) Color(0xFF80FF20) else Color(0xFFFFFFFF)
                     ),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
