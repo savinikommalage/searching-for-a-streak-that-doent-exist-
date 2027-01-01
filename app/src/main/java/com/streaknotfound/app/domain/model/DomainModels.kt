@@ -150,6 +150,7 @@ data class StreakStats(
 
 enum class HeatmapDayStatus {
     DONE,
+    SAVED,
     MISSED,
     TODAY_PENDING,
     TODAY_DONE

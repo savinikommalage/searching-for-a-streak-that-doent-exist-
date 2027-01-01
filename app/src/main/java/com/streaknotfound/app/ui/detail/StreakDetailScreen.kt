@@ -42,11 +42,15 @@ import com.streaknotfound.app.designsystem.McStonePanel
 import com.streaknotfound.app.designsystem.SpeechBubble
 import com.streaknotfound.app.designsystem.SpeechBubbleVariant
 import com.streaknotfound.app.designsystem.SpeechTailPosition
+import com.streaknotfound.app.designsystem.PixelSpriteCanvas
+import com.streaknotfound.app.designsystem.SpritePalette
 import com.streaknotfound.app.designsystem.StreakPalette
+import com.streaknotfound.app.designsystem.TotemSprite
 import com.streaknotfound.app.designsystem.StreakThemeDefaults
 import com.streaknotfound.app.designsystem.StreakType
 import com.streaknotfound.app.designsystem.mcPanel
 import com.streaknotfound.app.domain.StreakCalculator
+import com.streaknotfound.app.domain.TotemCalculator
 import com.streaknotfound.app.domain.model.GoalType
 import com.streaknotfound.app.domain.model.HeatmapDay
 import com.streaknotfound.app.domain.model.HeatmapDayStatus
@@ -84,18 +88,26 @@ fun StreakDetailScreen(
         }
     }
     val activeDates = remember(filteredEntries) { StreakCalculator.activeDatesFromLogs(filteredEntries) }
+    val prefs by repository.prefs.state.collectAsStateWithLifecycle()
+    val savedDates = remember(activeDates, today, selectedStreak, prefs.totemStartDate) {
+        if (selectedStreak == null) {
+            TotemCalculator.calculate(activeDates, today, prefs.totemStartDate).savedDates
+        } else {
+            emptySet()
+        }
+    }
     val goalType = selectedStreak?.let { GoalType.fromString(it.goalType) } ?: GoalType.DAILY
-    val stats = remember(activeDates, today, goalType, selectedStreak) {
+    val stats = remember(activeDates, today, goalType, selectedStreak, savedDates) {
         if (goalType == GoalType.WEEKLY && selectedStreak != null) {
             StreakCalculator.calculateWeeklyStreak(activeDates, today, selectedStreak.weeklyTarget)
         } else {
-            StreakCalculator.calculateDailyStreak(activeDates, today)
+            StreakCalculator.calculateDailyStreak(activeDates, today, savedDates)
         }
     }
 
     val chunkEnd = today.minusDays(chunkOffset * 28L)
-    val heatmapDays = remember(activeDates, chunkEnd) {
-        StreakCalculator.buildHeatmap(activeDates, chunkEnd, days = 28)
+    val heatmapDays = remember(activeDates, chunkEnd, savedDates) {
+        StreakCalculator.buildHeatmap(activeDates, chunkEnd, days = 28, savedDates = savedDates)
     }
     val rangeLabel = remember(heatmapDays) {
         val fmt = DateTimeFormatter.ofPattern("MMM d")
@@ -252,6 +264,15 @@ fun StreakDetailScreen(
                                 .border(1.dp, StreakPalette.Outline)
                         )
                         Text("miss", style = StreakType.labelSm, color = StreakPalette.OnSurfaceStone)
+                        if (heatmapDays.any { it.status == HeatmapDayStatus.SAVED }) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(SpritePalette.GoldCrown)
+                                    .border(1.dp, StreakPalette.Outline)
+                            )
+                            Text("saved", style = StreakType.labelSm, color = StreakPalette.OnSurfaceStone)
+                        }
                     }
                 }
 
@@ -412,6 +433,21 @@ private fun HeatmapBlockCell(
                     color = StreakPalette.Xp,
                     topLeft = Offset.Zero,
                     size = Size(size.width, lipH)
+                )
+            }
+        }
+
+        HeatmapDayStatus.SAVED -> {
+            Box(
+                modifier = modifier
+                    .background(SpritePalette.GoldCrown)
+                    .border(1.dp, StreakPalette.Outline),
+                contentAlignment = Alignment.Center
+            ) {
+                PixelSpriteCanvas(
+                    sprite = TotemSprite.sprite,
+                    modifier = Modifier.fillMaxSize(0.8f),
+                    shadowOffset = 0.dp
                 )
             }
         }

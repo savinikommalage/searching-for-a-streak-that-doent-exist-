@@ -230,6 +230,26 @@ fun DebugToolsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (missed in 1..2) {
+                        McButton(
+                            text = "TOTEM SAVE X$missed",
+                            onClick = {
+                                scope.launch {
+                                    repository.simulateTotemSaveForDebug(missed)
+                                    status = "simulated $missed missed day(s). close debug to see the totem."
+                                }
+                            },
+                            style = McButtonStyle.PRIMARY,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 McButton(
                     text = "REPLAY ONBOARDING",
                     onClick = {

@@ -13,7 +13,9 @@ data class UserPrefs(
     val dailyReminderEnabled: Boolean = true,
     val dailyReminderMinutes: Int = 9 * 60,
     val eveningNudgeEnabled: Boolean = true,
-    val lastAcknowledgedBrokenDate: String? = null
+    val lastAcknowledgedBrokenDate: String? = null,
+    val totemStartDate: LocalDate? = null,
+    val lastShownTotemSave: LocalDate? = null
 )
 
 class UserPrefsRepository(context: Context) {
@@ -33,8 +35,13 @@ class UserPrefsRepository(context: Context) {
         dailyReminderEnabled = prefs.getBoolean(KEY_DAILY_REMINDER_ENABLED, true),
         dailyReminderMinutes = prefs.getInt(KEY_DAILY_REMINDER_MINUTES, 9 * 60),
         eveningNudgeEnabled = prefs.getBoolean(KEY_EVENING_NUDGE_ENABLED, true),
-        lastAcknowledgedBrokenDate = prefs.getString(KEY_LAST_BROKEN_ACK, null)
+        lastAcknowledgedBrokenDate = prefs.getString(KEY_LAST_BROKEN_ACK, null),
+        totemStartDate = readDate(KEY_TOTEM_START),
+        lastShownTotemSave = readDate(KEY_LAST_TOTEM_SHOWN)
     )
+
+    private fun readDate(key: String): LocalDate? =
+        prefs.getString(key, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     private fun update(block: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(block).apply()
@@ -62,6 +69,16 @@ class UserPrefsRepository(context: Context) {
     fun clearBrokenStreakAck() =
         update { remove(KEY_LAST_BROKEN_ACK) }
 
+    // missed days before this date stay missed, otherwise old broken streaks would come back
+    fun ensureTotemStart(today: LocalDate) {
+        if (current.totemStartDate == null) setTotemStart(today)
+    }
+
+    fun setTotemStart(date: LocalDate) = update { putString(KEY_TOTEM_START, date.toString()) }
+
+    fun setLastShownTotemSave(date: LocalDate) =
+        update { putString(KEY_LAST_TOTEM_SHOWN, date.toString()) }
+
     fun resetAll() = update { clear() }
 
     companion object {
@@ -72,5 +89,7 @@ class UserPrefsRepository(context: Context) {
         private const val KEY_DAILY_REMINDER_MINUTES = "daily_reminder_minutes"
         private const val KEY_EVENING_NUDGE_ENABLED = "evening_nudge_enabled"
         private const val KEY_LAST_BROKEN_ACK = "last_broken_ack"
+        private const val KEY_TOTEM_START = "totem_start"
+        private const val KEY_LAST_TOTEM_SHOWN = "last_totem_shown"
     }
 }
