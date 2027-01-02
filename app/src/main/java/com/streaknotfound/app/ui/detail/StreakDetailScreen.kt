@@ -20,21 +20,28 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.streaknotfound.app.data.repository.CheckInOutcome
 import com.streaknotfound.app.data.repository.TrackerRepository
 import com.streaknotfound.app.data.repository.toDomainEntries
+import com.streaknotfound.app.designsystem.FlipText
+import com.streaknotfound.app.designsystem.FxColors
+import com.streaknotfound.app.designsystem.FxRun
 import com.streaknotfound.app.designsystem.MascotSprite
 import com.streaknotfound.app.designsystem.McButton
 import com.streaknotfound.app.designsystem.McButtonStyle
@@ -45,7 +52,13 @@ import com.streaknotfound.app.designsystem.SpeechTailPosition
 import com.streaknotfound.app.designsystem.StreakPalette
 import com.streaknotfound.app.designsystem.StreakThemeDefaults
 import com.streaknotfound.app.designsystem.StreakType
+import com.streaknotfound.app.designsystem.awaitUncovered
+import com.streaknotfound.app.designsystem.drawBurst
+import com.streaknotfound.app.designsystem.hump
 import com.streaknotfound.app.designsystem.mcPanel
+import com.streaknotfound.app.designsystem.noise
+import com.streaknotfound.app.designsystem.progress
+import com.streaknotfound.app.designsystem.rememberMotionEnabled
 import com.streaknotfound.app.domain.StreakCalculator
 import com.streaknotfound.app.domain.model.GoalType
 import com.streaknotfound.app.domain.model.HeatmapDay
@@ -53,18 +66,22 @@ import com.streaknotfound.app.domain.model.HeatmapDayStatus
 import com.streaknotfound.app.domain.model.ItemType
 import com.streaknotfound.app.domain.model.MascotId
 import com.streaknotfound.app.domain.model.MascotPose
+import com.streaknotfound.app.domain.model.StreakStats
+import java.time.LocalDate
+import kotlin.math.ceil
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun StreakDetailScreen(
     repository: TrackerRepository,
-    onFirstCheckInToday: (CheckInOutcome) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    covered: Boolean = false
 ) {
     val colors = StreakThemeDefaults.colors
     val streaks by repository.streaks.collectAsStateWithLifecycle(initialValue = emptyList())
-    val logs by repository.progressLogs.collectAsStateWithLifecycle(initialValue = emptyList())
+    val loadedLogs by repository.progressLogs.collectAsStateWithLifecycle(initialValue = null)
+    val logs = loadedLogs.orEmpty()
     val scope = rememberCoroutineScope()
 
     var selectedStreakId by remember { mutableStateOf<Long?>(null) }
@@ -97,6 +114,27 @@ fun StreakDetailScreen(
     val heatmapDays = remember(activeDates, chunkEnd) {
         StreakCalculator.buildHeatmap(activeDates, chunkEnd, days = 28)
     }
+    val motion = rememberMotionEnabled()
+    val isCovered = rememberUpdatedState(covered)
+    val checkedInAnywhere = remember(domainLogs, today) {
+        today in StreakCalculator.activeDatesFromLogs(domainLogs)
+    }
+    val lastSeen = remember { arrayOfNulls<SeenStats>(1) }
+    val growth = remember(loadedLogs != null, selectedStreakId, chunkOffset, today, stats) {
+        val now = SeenStats(Triple(selectedStreakId, chunkOffset, today), stats, checkedInAnywhere)
+        val old = lastSeen[0]
+        lastSeen[0] = now.takeIf { loadedLogs != null }
+        val justDone = old != null && old.view == now.view &&
+            !old.stats.checkedInToday && stats.checkedInToday
+        if (motion && justDone) Growth(old!!.stats, behindOverlay = !old.checkedInAnywhere) else null
+    }
+    LaunchedEffect(growth) {
+        if (growth == null) return@LaunchedEffect
+        if (growth.behindOverlay) awaitUncovered { isCovered.value }
+        growth.run.play(1f)
+        growth.finished = true
+    }
+    val before = growth?.takeIf { !it.finished }
     val rangeLabel = remember(heatmapDays) {
         val fmt = DateTimeFormatter.ofPattern("MMM d")
         if (heatmapDays.isNotEmpty()) {
@@ -217,9 +255,9 @@ fun StreakDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatTile("CURRENT", stats.current.toString(), Modifier.weight(1f))
-                StatTile("BEST", stats.best.toString(), Modifier.weight(1f))
-                StatTile("TOTAL", stats.totalActiveDays.toString(), Modifier.weight(1f))
+                StatTile("CURRENT", stats.current, before?.stats?.current, 0, before?.run, Modifier.weight(1f))
+                StatTile("BEST", stats.best, before?.stats?.best, 1, before?.run, Modifier.weight(1f))
+                StatTile("TOTAL", stats.totalActiveDays, before?.stats?.totalActiveDays, 2, before?.run, Modifier.weight(1f))
             }
 
             // Grass / Cracked Dirt Heatmap Card
@@ -257,7 +295,7 @@ fun StreakDetailScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                GrassDirtHeatmapGrid(days = heatmapDays)
+                GrassDirtHeatmapGrid(days = heatmapDays, growing = before?.run?.takeIf { chunkOffset == 0 })
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -287,10 +325,7 @@ fun StreakDetailScreen(
                 onClick = {
                     scope.launch {
                         val targetId = selectedStreak?.id ?: streaks.firstOrNull()?.id ?: 0L
-                        val outcome = repository.toggleStreakCheckInToday(targetId)
-                        if (outcome != null && outcome.wasFirstCheckInToday) {
-                            onFirstCheckInToday(outcome)
-                        }
+                        repository.toggleStreakCheckInToday(targetId)
                     }
                 },
                 style = if (stats.checkedInToday) McButtonStyle.DARK else McButtonStyle.PRIMARY,
@@ -325,14 +360,27 @@ fun StreakDetailScreen(
 }
 
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun StatTile(
+    label: String,
+    value: Int,
+    oldValue: Int?,
+    order: Int,
+    run: FxRun?,
+    modifier: Modifier = Modifier
+) {
     McStonePanel(modifier = modifier) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(text = label, style = StreakType.labelSm, color = StreakPalette.OnSurfaceStone)
-            Text(text = value, style = StreakType.headlineLg, color = StreakPalette.OnSurfaceStone)
+            FlipText(
+                old = (oldValue ?: value).toString(),
+                new = value.toString(),
+                style = StreakType.headlineLg,
+                color = StreakPalette.OnSurfaceStone,
+                flip = { if (run == null) 1f else progress(run.time, 0.45f + order * 0.06f, 0.75f + order * 0.06f) }
+            )
         }
     }
 }
@@ -355,7 +403,7 @@ private fun DetailFilterChip(label: String, selected: Boolean, onClick: () -> Un
 }
 
 @Composable
-private fun GrassDirtHeatmapGrid(days: List<HeatmapDay>) {
+private fun GrassDirtHeatmapGrid(days: List<HeatmapDay>, growing: FxRun?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -370,11 +418,18 @@ private fun GrassDirtHeatmapGrid(days: List<HeatmapDay>) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 weekRow.forEach { day ->
+                    val cell = Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
                     HeatmapBlockCell(
                         status = day.status,
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
+                        modifier = if (growing != null && day.status == HeatmapDayStatus.TODAY_DONE) {
+                            cell.drawWithContent {
+                                if (growing.time < 0.95f) drawGrowingGrass(growing.time.coerceAtLeast(0f)) else drawContent()
+                            }
+                        } else {
+                            cell
+                        }
                     )
                 }
             }
@@ -440,4 +495,53 @@ private fun HeatmapBlockCell(
             }
         }
     }
+}
+
+private data class SeenStats(
+    val view: Triple<Long?, Int, LocalDate>,
+    val stats: StreakStats,
+    val checkedInAnywhere: Boolean
+)
+
+private class Growth(val stats: StreakStats, val behindOverlay: Boolean) {
+    val run = FxRun()
+    var finished by mutableStateOf(false)
+}
+
+private fun DrawScope.drawGrowingGrass(t: Float) {
+    val n = 10
+    val u = size.width / n
+    drawRect(StreakPalette.SurfaceDark)
+    val dirtRows = ceil(progress(t, 0f, 0.18f) * n).toInt()
+    val grown = progress(t, 0.2f, 0.65f)
+    for (y in n - dirtRows until n) for (x in 0 until n) {
+        val grass = grown > 0f && y / 10f * 0.72f + noise(x * 7f + y) * 0.28f < grown * 1.02f
+        val color = when {
+            grass && y < 3 -> StreakPalette.Xp
+            grass -> StreakPalette.Grass
+            y == 0 || (x == y && x in 3..6) -> StreakPalette.DirtCrack
+            else -> StreakPalette.Dirt
+        }
+        drawRect(color, Offset(x * u, y * u), Size(u + 0.5f, u + 0.5f))
+    }
+    val line = 2.dp.toPx()
+    drawRect(
+        StreakPalette.PrimaryGlow,
+        Offset(line / 2f, line / 2f),
+        Size(size.width - line, size.height - line),
+        style = Stroke(line)
+    )
+    val tall = hump(progress(t, 0.3f, 0.95f))
+    for (i in 0 until 7) {
+        val blade = tall * (5f + 8f * noise(i.toFloat())) * density
+        drawRect(
+            if (i % 2 == 1) StreakPalette.Xp else StreakPalette.Grass,
+            Offset(3 * density + i * (size.width - 6 * density) / 7f, -blade),
+            Size(2.6f * density, blade)
+        )
+    }
+    drawBurst(
+        t - 0.18f, Offset(size.width / 2f, size.height), FxColors.Soil, 12,
+        speed = 110f, life = 0.45f, size = 4f, spread = size.width / density
+    )
 }

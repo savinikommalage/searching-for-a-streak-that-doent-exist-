@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import com.streaknotfound.app.designsystem.PixelItemIcon
 import com.streaknotfound.app.designsystem.StreakPalette
 import com.streaknotfound.app.designsystem.StreakThemeDefaults
 import com.streaknotfound.app.designsystem.StreakType
+import com.streaknotfound.app.designsystem.rememberMotionEnabled
 import com.streaknotfound.app.domain.StreakCalculator
 import com.streaknotfound.app.domain.XpCalculator
 import com.streaknotfound.app.domain.model.AchievementId
@@ -62,6 +64,8 @@ import com.streaknotfound.app.ui.kpi.MonthlyKpiSummaryScreen
 import com.streaknotfound.app.ui.onboarding.OnboardingScreen
 import com.streaknotfound.app.ui.settings.SettingsScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
 object Routes {
@@ -102,9 +106,16 @@ fun AppNavShell(repository: TrackerRepository) {
         }
     }
 
+    val motion = rememberMotionEnabled()
+    val onHome by rememberUpdatedState(currentRoute == Routes.HOME)
+    var justRespawned by remember { mutableStateOf(false) }
+
     LaunchedEffect(repository) {
-        repository.firstCheckInEvents.collect { outcome ->
-            checkInOverlayOutcome = outcome
+        repository.firstCheckInEvents.collectLatest { outcome ->
+            // lets the slot break before the overlay covers it
+            if (motion && onHome) delay(450)
+            val activeNow = StreakCalculator.activeDatesFromLogs(repository.progressLogs.first().toDomainEntries())
+            if (repository.clock.today() in activeNow) checkInOverlayOutcome = outcome
         }
     }
 
@@ -150,6 +161,7 @@ fun AppNavShell(repository: TrackerRepository) {
                     docCount = docs.size,
                     kpiCount = kpis.count { it.period == period },
                     onGoAgain = {
+                        justRespawned = true
                         respawnCheck.lastActiveDate?.let { repository.prefs.acknowledgeBrokenStreak(it) }
                     }
                 )
@@ -167,6 +179,9 @@ fun AppNavShell(repository: TrackerRepository) {
                                 val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(repository))
                                 HomeScreen(
                                     viewModel = vm,
+                                    covered = checkInOverlayOutcome != null,
+                                    respawned = justRespawned,
+                                    onRespawnShown = { justRespawned = false },
                                     onOpenCraft = { type -> navController.navigateToTab(Routes.craft(type)) },
                                     onOpenSettings = { navController.navigateToTab(Routes.SETTINGS) },
                                     onOpenKpiSummary = {
@@ -180,9 +195,7 @@ fun AppNavShell(repository: TrackerRepository) {
                             composable(Routes.DETAIL) {
                                 StreakDetailScreen(
                                     repository = repository,
-                                    onFirstCheckInToday = { outcome ->
-                                        checkInOverlayOutcome = outcome
-                                    }
+                                    covered = checkInOverlayOutcome != null
                                 )
                             }
 

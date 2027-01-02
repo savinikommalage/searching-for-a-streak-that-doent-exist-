@@ -23,12 +23,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -44,7 +49,7 @@ import com.streaknotfound.app.data.local.entity.SourceEntity
 import com.streaknotfound.app.data.local.entity.StreakEntity
 import com.streaknotfound.app.designsystem.CrewBanner
 import com.streaknotfound.app.designsystem.DialogueStrings
-import com.streaknotfound.app.designsystem.MascotSprite
+import com.streaknotfound.app.designsystem.LivingMascot
 import com.streaknotfound.app.designsystem.McButton
 import com.streaknotfound.app.designsystem.McButtonStyle
 import com.streaknotfound.app.designsystem.McCheckbox
@@ -59,14 +64,18 @@ import com.streaknotfound.app.designsystem.SpeechTailPosition
 import com.streaknotfound.app.designsystem.StreakPalette
 import com.streaknotfound.app.designsystem.StreakThemeDefaults
 import com.streaknotfound.app.designsystem.StreakType
+import com.streaknotfound.app.designsystem.hump
 import com.streaknotfound.app.designsystem.mcPanel
 import com.streaknotfound.app.designsystem.mcSlotInset
+import com.streaknotfound.app.designsystem.overshoot
+import com.streaknotfound.app.designsystem.progress
 import com.streaknotfound.app.domain.ProgressBounds
 import com.streaknotfound.app.domain.model.DialogueState
 import com.streaknotfound.app.domain.model.GoalType
 import com.streaknotfound.app.domain.model.IconId
 import com.streaknotfound.app.domain.model.MascotId
 import com.streaknotfound.app.domain.model.MascotPose
+import kotlinx.coroutines.flow.onEach
 
 @Composable
 fun HomeScreen(
@@ -74,9 +83,21 @@ fun HomeScreen(
     onOpenCraft: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenKpiSummary: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    covered: Boolean = false,
+    respawned: Boolean = false,
+    onRespawnShown: () -> Unit = {}
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val fx = rememberHomeFx(covered)
+    // sees each state before the screen does, so a slot never shows purple before it breaks
+    val watchedState = remember(viewModel, fx) { viewModel.uiState.onEach { fx.onState(it, fromHome = viewModel.actedJustNow()) } }
+    val state by watchedState.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value)
+    LaunchedEffect(respawned) {
+        if (respawned) {
+            fx.wakeUp()
+            onRespawnShown()
+        }
+    }
     val colors = StreakThemeDefaults.colors
     val context = LocalContext.current
 
@@ -88,6 +109,7 @@ fun HomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .homeFxLayer(fx)
             .background(colors.background)
     ) {
         // Shared App Header
@@ -159,6 +181,7 @@ fun HomeScreen(
                 if (state.isEveningRisk) {
                     EveningRiskHeroCard(
                         state = state,
+                        fx = fx,
                         bubbleLine = bubbleLine,
                         onLockInNow = {
                             val firstHabit = state.hotbarSlots.firstOrNull { it.streak != null }?.streak
@@ -172,6 +195,7 @@ fun HomeScreen(
                 } else {
                     HeroStreakCard(
                         state = state,
+                        fx = fx,
                         bubbleLine = bubbleLine
                     )
                 }
@@ -181,6 +205,7 @@ fun HomeScreen(
             item(key = "hotbar") {
                 HotbarSection(
                     slots = state.hotbarSlots,
+                    fx = fx,
                     lastHint = state.lastActionHint,
                     onSlotClick = { slot ->
                         if (slot.streak != null) {
@@ -235,6 +260,7 @@ fun HomeScreen(
                         items(state.habits, key = { "habit_${it.streak.id}" }) { habit ->
                             HabitCard(
                                 habit = habit,
+                                fx = fx,
                                 onToggle = { viewModel.toggleHotbarSlot(habit.streak) },
                                 onEdit = { editingHabit = habit.streak }
                             )
@@ -485,6 +511,7 @@ fun HomeScreen(
 @Composable
 private fun EveningRiskHeroCard(
     state: HomeUiState,
+    fx: HomeFx,
     bubbleLine: String,
     onLockInNow: () -> Unit
 ) {
@@ -557,9 +584,10 @@ private fun EveningRiskHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MascotSprite(
-                    mascot = MascotId.MAIN,
-                    pose = MascotPose.IDLE,
+                LivingMascot(
+                    cheering = false,
+                    nervous = true,
+                    wake = fx.wake,
                     modifier = Modifier.size(width = 62.dp, height = 78.dp),
                     shadowOffset = 3.dp
                 )
@@ -605,6 +633,7 @@ private fun EveningRiskHeroCard(
 @Composable
 private fun HeroStreakCard(
     state: HomeUiState,
+    fx: HomeFx,
     bubbleLine: String
 ) {
     val colors = StreakThemeDefaults.colors
@@ -614,10 +643,8 @@ private fun HeroStreakCard(
     } else {
         "STREAK FOUND: ${state.streakStats.current}"
     }
-    val mascotPose = when {
-        state.streakStats.checkedInToday -> MascotPose.CELEBRATING
-        state.streakStats.current == 0 -> MascotPose.IDLE
-        else -> MascotPose.IDLE
+    val xp by remember(state.xpProgress.totalXp) {
+        derivedStateOf { fx.xpFrame(state.xpProgress.totalXp) }
     }
 
     Row(
@@ -649,19 +676,26 @@ private fun HeroStreakCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "LVL ${state.xpProgress.level}",
+                    text = "LVL ${xp.progress.level}",
                     style = StreakType.labelSm,
-                    color = StreakPalette.Xp
+                    color = if (xp.flash) colors.onCard else StreakPalette.Xp,
+                    modifier = Modifier.graphicsLayer {
+                        val scale = 1f + 0.7f * hump(progress(fx.levelUpTime(), 0f, 0.39f))
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                        scaleX = scale
+                        scaleY = scale
+                    }
                 )
                 Text(
-                    text = "${state.xpProgress.xpInLevel} / ${state.xpProgress.xpForNextLevel} XP",
+                    text = "${xp.progress.xpInLevel} / ${xp.progress.xpForNextLevel} XP",
                     style = StreakType.labelSm,
                     color = colors.outlineMuted
                 )
             }
             SegmentedPixelBar(
-                filledSegments = state.xpProgress.filledSegments,
-                filledColor = StreakPalette.Xp,
+                modifier = Modifier.fxAnchor(fx, "xp"),
+                filledSegments = xp.progress.filledSegments,
+                filledColor = if (xp.flash) Color.White else StreakPalette.Xp,
                 barHeight = 12.dp
             )
         }
@@ -673,11 +707,20 @@ private fun HeroStreakCard(
             SpeechBubble(
                 text = bubbleLine,
                 variant = SpeechBubbleVariant.SHORT,
-                tail = SpeechTailPosition.BOTTOM_CENTER
+                tail = SpeechTailPosition.BOTTOM_CENTER,
+                modifier = Modifier.graphicsLayer {
+                    if (fx.wake.active) {
+                        val scale = overshoot(progress(fx.wake.time, 1.4f, 1.65f))
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }
             )
-            MascotSprite(
-                mascot = MascotId.MAIN,
-                pose = mascotPose,
+            LivingMascot(
+                cheering = state.streakStats.checkedInToday,
+                dance = fx.wave,
+                wake = fx.wake,
                 modifier = Modifier.size(width = 62.dp, height = 78.dp),
                 shadowOffset = 3.dp
             )
@@ -688,6 +731,7 @@ private fun HeroStreakCard(
 @Composable
 private fun HotbarSection(
     slots: List<HotbarSlotUi>,
+    fx: HomeFx,
     lastHint: String?,
     onSlotClick: (HotbarSlotUi) -> Unit,
     onAddHabit: () -> Unit
@@ -695,6 +739,8 @@ private fun HotbarSection(
     val colors = StreakThemeDefaults.colors
     val activeCount = slots.count { it.streak != null }
     val doneCount = slots.count { it.isDoneToday }
+
+    val waveGold by remember(colors) { derivedStateOf { waveGold(fx, colors.onBackground) } }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -705,7 +751,13 @@ private fun HotbarSection(
             Text(
                 text = "HOTBAR ($doneCount/$activeCount)",
                 style = StreakType.labelMd,
-                color = colors.onBackground
+                color = waveGold,
+                modifier = Modifier.graphicsLayer {
+                    val scale = 1f + 0.25f * hump(progress(fx.wave.time, 0.3f, 0.6f))
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    scaleX = scale
+                    scaleY = scale
+                }
             )
             Text(
                 text = "+ habit",
@@ -726,16 +778,19 @@ private fun HotbarSection(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             slots.forEach { slot ->
-                val slotMod = if (slot.isDoneToday) {
-                    Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
+                val id = slot.streak?.id
+                val cell = Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+                    .fxAnchor(fx, "place${slot.slotIndex}")
+                    .then(if (id != null) Modifier.fxAnchor(fx, "slot$id") else Modifier)
+                    .slotPop(fx, id, place = slot.slotIndex)
+                val slotMod = if (fx.shownDone(id, slot.isDoneToday)) {
+                    cell
                         .background(StreakPalette.PrimaryDeep)
                         .border(2.dp, StreakPalette.PrimaryGlow)
                 } else {
-                    Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
+                    cell
                         .mcSlotInset(bevelWidth = 2.dp, borderWidth = 1.dp)
                 }
 
@@ -1190,9 +1245,12 @@ private fun EmptyInventoryCard(
 @Composable
 private fun HabitCard(
     habit: HabitItemUi,
+    fx: HomeFx,
     onToggle: () -> Unit,
     onEdit: () -> Unit
 ) {
+    val id = habit.streak.id
+    val isDone = fx.shownDone(id, habit.isDoneToday)
     val goalLabel = if (habit.streak.goalType == GoalType.WEEKLY.name) {
         "weekly • ${habit.streak.weeklyTarget}d/wk"
     } else {
@@ -1200,8 +1258,10 @@ private fun HabitCard(
     }
 
     McStonePanel(
-        modifier = Modifier.fillMaxWidth(),
-        goldFrame = habit.isDoneToday
+        modifier = Modifier
+            .fillMaxWidth()
+            .fxAnchor(fx, "card$id"),
+        goldFrame = isDone
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1211,8 +1271,10 @@ private fun HabitCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
+                    .fxAnchor(fx, "icon$id")
+                    .slotPop(fx, id)
                     .then(
-                        if (habit.isDoneToday) {
+                        if (isDone) {
                             Modifier
                                 .background(StreakPalette.PrimaryDeep)
                                 .border(2.dp, StreakPalette.PrimaryGlow)
@@ -1232,9 +1294,9 @@ private fun HabitCard(
                     color = StreakPalette.OnSurfaceStone
                 )
                 Text(
-                    text = if (habit.isDoneToday) "$goalLabel • done today" else goalLabel,
+                    text = if (isDone) "$goalLabel • done today" else goalLabel,
                     style = StreakType.labelSm,
-                    color = if (habit.isDoneToday) StreakPalette.Grass else StreakPalette.Outline
+                    color = if (isDone) StreakPalette.Grass else StreakPalette.Outline
                 )
             }
         }
@@ -1253,10 +1315,11 @@ private fun HabitCard(
                 compact = true
             )
             McButton(
-                text = if (habit.isDoneToday) "DONE ✓" else "CHECK IN",
+                text = if (isDone) "DONE ✓" else "CHECK IN",
                 onClick = onToggle,
-                style = if (habit.isDoneToday) McButtonStyle.SLOT else McButtonStyle.PRIMARY,
-                compact = true
+                style = if (isDone) McButtonStyle.SLOT else McButtonStyle.PRIMARY,
+                compact = true,
+                modifier = Modifier.buttonPop(fx, id)
             )
         }
     }
