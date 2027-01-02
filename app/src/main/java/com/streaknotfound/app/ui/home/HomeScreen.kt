@@ -29,7 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +54,7 @@ import com.streaknotfound.app.designsystem.McCheckbox
 import com.streaknotfound.app.designsystem.McInputField
 import com.streaknotfound.app.designsystem.McStonePanel
 import com.streaknotfound.app.designsystem.PixelItemIcon
+import com.streaknotfound.app.designsystem.PixelSpriteCanvas
 import com.streaknotfound.app.designsystem.RgbSplitText
 import com.streaknotfound.app.designsystem.SegmentedPixelBar
 import com.streaknotfound.app.designsystem.SpeechBubble
@@ -59,14 +63,18 @@ import com.streaknotfound.app.designsystem.SpeechTailPosition
 import com.streaknotfound.app.designsystem.StreakPalette
 import com.streaknotfound.app.designsystem.StreakThemeDefaults
 import com.streaknotfound.app.designsystem.StreakType
+import com.streaknotfound.app.designsystem.TotemSprite
 import com.streaknotfound.app.designsystem.mcPanel
 import com.streaknotfound.app.designsystem.mcSlotInset
 import com.streaknotfound.app.domain.ProgressBounds
+import com.streaknotfound.app.domain.TotemCalculator
+import com.streaknotfound.app.domain.TotemState
 import com.streaknotfound.app.domain.model.DialogueState
 import com.streaknotfound.app.domain.model.GoalType
 import com.streaknotfound.app.domain.model.IconId
 import com.streaknotfound.app.domain.model.MascotId
 import com.streaknotfound.app.domain.model.MascotPose
+import com.streaknotfound.app.widget.WidgetUpdater
 
 @Composable
 fun HomeScreen(
@@ -123,7 +131,10 @@ fun HomeScreen(
                     modifier = Modifier
                         .background(StreakPalette.SurfaceDark)
                         .border(2.dp, StreakPalette.Outline)
-                        .clickable { viewModel.toggleTheme() }
+                        .clickable {
+                            viewModel.toggleTheme()
+                            WidgetUpdater.requestUpdate(context)
+                        }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -664,6 +675,7 @@ private fun HeroStreakCard(
                 filledColor = StreakPalette.Xp,
                 barHeight = 12.dp
             )
+            TotemRow(totems = state.totems)
         }
 
         Column(
@@ -682,6 +694,42 @@ private fun HeroStreakCard(
                 shadowOffset = 3.dp
             )
         }
+    }
+}
+
+@Composable
+private fun TotemRow(totems: TotemState) {
+    val colors = StreakThemeDefaults.colors
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "${totems.held} of ${TotemCalculator.MAX_TOTEMS} totems"
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        repeat(TotemCalculator.MAX_TOTEMS) { index ->
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(StreakPalette.SurfaceSlot)
+                    .border(1.dp, StreakPalette.Outline),
+                contentAlignment = Alignment.Center
+            ) {
+                PixelSpriteCanvas(
+                    sprite = TotemSprite.sprite,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .alpha(if (index < totems.held) 1f else 0.15f),
+                    shadowOffset = 0.dp
+                )
+            }
+        }
+        Text(
+            text = if (totems.held >= TotemCalculator.MAX_TOTEMS) "full" else "next in ${totems.daysToNext}d",
+            style = StreakType.labelSm,
+            color = colors.outlineMuted,
+            modifier = Modifier.padding(start = 2.dp)
+        )
     }
 }
 

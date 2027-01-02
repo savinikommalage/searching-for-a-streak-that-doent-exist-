@@ -29,6 +29,7 @@ import com.streaknotfound.app.domain.AppClock
 import com.streaknotfound.app.domain.KpiCalculator
 import com.streaknotfound.app.domain.ProgressBounds
 import com.streaknotfound.app.domain.StreakCalculator
+import com.streaknotfound.app.domain.TotemCalculator
 import com.streaknotfound.app.domain.XpCalculator
 import com.streaknotfound.app.domain.model.AchievementId
 import com.streaknotfound.app.domain.model.GoalType
@@ -63,6 +64,9 @@ class TrackerRepository(
 
     private val _firstCheckInEvents = MutableSharedFlow<CheckInOutcome>(extraBufferCapacity = 4)
     val firstCheckInEvents: SharedFlow<CheckInOutcome> = _firstCheckInEvents.asSharedFlow()
+
+    private val _totemEarnedEvents = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    val totemEarnedEvents: SharedFlow<Int> = _totemEarnedEvents.asSharedFlow()
 
     private val _clockRevision = MutableStateFlow(0)
     val clockRevision: StateFlow<Int> = _clockRevision.asStateFlow()
@@ -520,6 +524,7 @@ class TrackerRepository(
             schemaVersion = BackupPayload.CURRENT_SCHEMA_VERSION,
             exportedAtMillis = clock.nowEpochMillis(),
             darkTheme = prefs.current.darkTheme,
+            totemStartDate = prefs.current.totemStartDate?.toString(),
             streaks = db.streakDao().getAll().map {
                 StreakBackupDto(
                     id = it.id,
@@ -679,6 +684,10 @@ class TrackerRepository(
                 )
             }
             prefs.setDarkTheme(parsed.darkTheme)
+            parsed.totemStartDate
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?.let { prefs.setTotemStart(it) }
+            prefs.setLastShownTotemSave(clock.today().minusDays(1))
             onDataChanged()
         }
     }
@@ -697,6 +706,7 @@ class TrackerRepository(
             db.sourceDao().insertAll(AppDatabase.DEFAULT_SOURCES)
         }
         prefs.resetAll()
+        prefs.ensureTotemStart(clock.today())
         onDataChanged()
     }
 
@@ -725,7 +735,9 @@ class TrackerRepository(
 
         val allEntries = db.progressLogDao().getAll().toDomainEntries()
         val activeDates = StreakCalculator.activeDatesFromLogs(allEntries)
-        val stats = StreakCalculator.calculateDailyStreak(activeDates, today)
+        val totemStart = prefs.current.totemStartDate
+        val totems = TotemCalculator.calculate(activeDates, today, totemStart)
+        val stats = StreakCalculator.calculateDailyStreak(activeDates, today, totems.savedDates)
         val maxHotbar = StreakCalculator.maxDistinctStreaksCompletedInOneDay(allEntries)
 
         val existingIds = db.achievementDao().getAll()
@@ -755,6 +767,8 @@ class TrackerRepository(
         )
         if (outcome.wasFirstCheckInToday) {
             _firstCheckInEvents.tryEmit(outcome)
+            val heldBefore = TotemCalculator.calculate(activeDates - today, today, totemStart).held
+            if (totems.held > heldBefore) _totemEarnedEvents.tryEmit(totems.held)
         }
         return outcome
     }
@@ -778,6 +792,28 @@ class TrackerRepository(
         }
         db.progressLogDao().insertAll(logs)
         prefs.clearBrokenStreakAck()
+        onDataChanged()
+    }
+
+    suspend fun simulateTotemSaveForDebug(missedDays: Int) {
+        val today = clock.today()
+        val now = clock.nowEpochMillis()
+        val streakLength = if (missedDays > 1) 15L else 12L
+        db.progressLogDao().deleteAll()
+        db.progressLogDao().insertAll(
+            (1L..streakLength).map { it + missedDays }.map { daysAgo ->
+                ProgressLogEntity(
+                    date = today.minusDays(daysAgo).toString(),
+                    itemType = ItemType.STREAK.name,
+                    itemId = 0L,
+                    delta = 1,
+                    xpDelta = XpCalculator.XP_CHECK_IN,
+                    createdAtMillis = now - daysAgo * 86_400_000L
+                )
+            }
+        )
+        prefs.setTotemStart(today.minusDays(30))
+        prefs.setLastShownTotemSave(today.minusDays(30))
         onDataChanged()
     }
 }

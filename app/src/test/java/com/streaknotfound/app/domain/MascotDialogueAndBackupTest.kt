@@ -106,4 +106,11 @@ class MascotDialogueAndBackupTest {
         assertEquals(1, decodedV2.ideas.size)
         assertEquals("Offline Habit Widget", decodedV2.ideas.first().title)
     }
+
+    @Test
+    fun `totem start date round trips and older backups import without it`() {
+        val encoded = JsonBackupSerializer.encode(BackupPayload(totemStartDate = "2027-01-02"))
+        assertEquals("2027-01-02", JsonBackupSerializer.decodeAndSanitize(encoded).getOrThrow().totemStartDate)
+        assertEquals(null, JsonBackupSerializer.decodeAndSanitize("""{"schemaVersion": 2}""").getOrThrow().totemStartDate)
+    }
 }

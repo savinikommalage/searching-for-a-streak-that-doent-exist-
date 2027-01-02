@@ -14,6 +14,8 @@ import com.streaknotfound.app.data.repository.toDomainEntries
 import com.streaknotfound.app.domain.KpiCalculator
 import com.streaknotfound.app.domain.ProgressBounds
 import com.streaknotfound.app.domain.StreakCalculator
+import com.streaknotfound.app.domain.TotemCalculator
+import com.streaknotfound.app.domain.TotemState
 import com.streaknotfound.app.domain.XpCalculator
 import com.streaknotfound.app.domain.model.DialogueState
 import com.streaknotfound.app.domain.model.GoalType
@@ -57,6 +59,7 @@ data class HomeUiState(
     val currentPeriod: String = "",
     val darkTheme: Boolean = true,
     val streakStats: StreakStats = StreakStats(0, 0, 0, false, null),
+    val totems: TotemState = TotemState(),
     val isEveningRisk: Boolean = false,
     val hoursUntilMidnight: Long = 0L,
     val xpProgress: XpProgress = XpCalculator.calculateProgress(0),
@@ -126,7 +129,8 @@ class HomeViewModel(
         val period = repository.clock.currentPeriod()
         val domainEntries = logs.toDomainEntries()
         val activeDates = StreakCalculator.activeDatesFromLogs(domainEntries)
-        val stats = StreakCalculator.calculateDailyStreak(activeDates, today)
+        val totems = TotemCalculator.calculate(activeDates, today, prefs.totemStartDate)
+        val stats = StreakCalculator.calculateDailyStreak(activeDates, today, totems.savedDates)
         val isRisk = StreakCalculator.isEveningAtRisk(
             checkedInToday = stats.checkedInToday,
             nowDateTime = nowDateTime,
@@ -180,6 +184,7 @@ class HomeViewModel(
             currentPeriod = period,
             darkTheme = prefs.darkTheme,
             streakStats = stats,
+            totems = totems,
             isEveningRisk = isRisk,
             hoursUntilMidnight = StreakCalculator.hoursUntilMidnight(nowDateTime),
             xpProgress = xpProgress,

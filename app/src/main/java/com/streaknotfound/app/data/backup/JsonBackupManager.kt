@@ -10,6 +10,7 @@ data class BackupPayload(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val exportedAtMillis: Long = 0L,
     val darkTheme: Boolean = true,
+    val totemStartDate: String? = null,
     val streaks: List<StreakBackupDto> = emptyList(),
     val sources: List<SourceBackupDto> = emptyList(),
     val courses: List<CourseBackupDto> = emptyList(),

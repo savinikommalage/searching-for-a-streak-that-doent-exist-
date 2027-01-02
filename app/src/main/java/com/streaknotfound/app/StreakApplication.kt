@@ -23,6 +23,7 @@ class StreakApplication : Application() {
         super.onCreate()
         database = AppDatabase.getInstance(this)
         prefs = UserPrefsRepository(this)
+        prefs.ensureTotemStart(ClockProvider.appClock.today())
         repository = TrackerRepository(
             db = database,
             prefs = prefs,

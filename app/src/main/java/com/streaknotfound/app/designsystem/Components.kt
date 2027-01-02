@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.streaknotfound.app.domain.TotemCalculator
 import com.streaknotfound.app.domain.model.AchievementId
 import com.streaknotfound.app.domain.model.MascotId
 import com.streaknotfound.app.domain.model.MascotPose
@@ -317,14 +318,19 @@ fun CrewBanner(
     }
 }
 
+sealed interface ToastContent {
+    data class Advancement(val achievement: AchievementId) : ToastContent
+    data class TotemEarned(val held: Int) : ToastContent
+}
+
 @Composable
 fun AdvancementToast(
-    achievement: AchievementId?,
+    content: ToastContent?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
-        visible = achievement != null,
+        visible = content != null,
         enter = slideInVertically(
             animationSpec = tween(StreakMotion.TOAST_SLIDE_MS),
             initialOffsetY = { -it }
@@ -335,7 +341,7 @@ fun AdvancementToast(
         ) + fadeOut(animationSpec = tween(StreakMotion.TOAST_SLIDE_MS)),
         modifier = modifier
     ) {
-        if (achievement != null) {
+        if (content != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -352,25 +358,38 @@ fun AdvancementToast(
                         .border(2.dp, StreakPalette.Outline),
                     contentAlignment = Alignment.Center
                 ) {
-                    PixelItemIcon(
-                        icon = achievement.icon,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    when (content) {
+                        is ToastContent.Advancement -> PixelItemIcon(
+                            icon = content.achievement.icon,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        is ToastContent.TotemEarned -> PixelSpriteCanvas(
+                            sprite = TotemSprite.sprite,
+                            modifier = Modifier.size(32.dp),
+                            shadowOffset = 0.dp
+                        )
+                    }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Advancement Made!",
+                        text = if (content is ToastContent.TotemEarned) "Totem Earned!" else "Advancement Made!",
                         style = StreakType.labelMd,
                         color = StreakPalette.Xp
                     )
                     Text(
-                        text = achievement.title,
+                        text = when (content) {
+                            is ToastContent.Advancement -> content.achievement.title
+                            is ToastContent.TotemEarned -> "saves your streak if you miss a day"
+                        },
                         style = StreakType.bodyMd,
                         color = StreakPalette.OnSurfaceDark
                     )
                 }
                 Text(
-                    text = "+${achievement.xpReward} XP",
+                    text = when (content) {
+                        is ToastContent.Advancement -> "+${content.achievement.xpReward} XP"
+                        is ToastContent.TotemEarned -> "${content.held}/${TotemCalculator.MAX_TOTEMS}"
+                    },
                     style = StreakType.pixelSm,
                     color = StreakPalette.PrimaryGlow
                 )

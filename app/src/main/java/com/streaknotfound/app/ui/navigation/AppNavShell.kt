@@ -43,9 +43,10 @@ import com.streaknotfound.app.designsystem.PixelItemIcon
 import com.streaknotfound.app.designsystem.StreakPalette
 import com.streaknotfound.app.designsystem.StreakThemeDefaults
 import com.streaknotfound.app.designsystem.StreakType
+import com.streaknotfound.app.designsystem.ToastContent
 import com.streaknotfound.app.domain.StreakCalculator
+import com.streaknotfound.app.domain.TotemCalculator
 import com.streaknotfound.app.domain.XpCalculator
-import com.streaknotfound.app.domain.model.AchievementId
 import com.streaknotfound.app.domain.model.DialogueState
 import com.streaknotfound.app.domain.model.IconId
 import com.streaknotfound.app.domain.model.MascotId
@@ -56,12 +57,15 @@ import com.streaknotfound.app.ui.debug.DebugToolsScreen
 import com.streaknotfound.app.ui.detail.StreakDetailScreen
 import com.streaknotfound.app.ui.flows.CheckInSuccessOverlay
 import com.streaknotfound.app.ui.flows.RespawnScreen
+import com.streaknotfound.app.ui.flows.TotemSaveScreen
 import com.streaknotfound.app.ui.home.HomeScreen
 import com.streaknotfound.app.ui.home.HomeViewModel
 import com.streaknotfound.app.ui.kpi.MonthlyKpiSummaryScreen
 import com.streaknotfound.app.ui.onboarding.OnboardingScreen
 import com.streaknotfound.app.ui.settings.SettingsScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import java.time.LocalDate
 
 object Routes {
@@ -91,14 +95,17 @@ fun AppNavShell(repository: TrackerRepository) {
     val kpis by repository.allKpis.collectAsStateWithLifecycle(initialValue = emptyList())
     val clockRev by repository.clockRevision.collectAsStateWithLifecycle()
 
-    var activeToast by remember { mutableStateOf<AchievementId?>(null) }
+    var activeToast by remember { mutableStateOf<ToastContent?>(null) }
     var checkInOverlayOutcome by remember { mutableStateOf<CheckInOutcome?>(null) }
 
     LaunchedEffect(repository) {
-        repository.unlockedAchievements.collect { unlocked ->
-            activeToast = unlocked
+        merge(
+            repository.unlockedAchievements.map { ToastContent.Advancement(it) },
+            repository.totemEarnedEvents.map { ToastContent.TotemEarned(it) }
+        ).collect { toast ->
+            activeToast = toast
             delay(3_500)
-            if (activeToast == unlocked) activeToast = null
+            if (activeToast == toast) activeToast = null
         }
     }
 
@@ -114,8 +121,15 @@ fun AppNavShell(repository: TrackerRepository) {
     val lastAckDate = remember(prefs.lastAcknowledgedBrokenDate) {
         prefs.lastAcknowledgedBrokenDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     }
-    val respawnCheck = remember(activeDates, today, lastAckDate) {
-        StreakCalculator.detectBrokenStreak(activeDates, today, lastAckDate)
+    val totems = remember(activeDates, today, prefs.totemStartDate) {
+        TotemCalculator.calculate(activeDates, today, prefs.totemStartDate)
+    }
+    val respawnCheck = remember(activeDates, today, lastAckDate, totems) {
+        StreakCalculator.detectBrokenStreak(activeDates, today, lastAckDate, totems.savedDates)
+    }
+    val newSaves = remember(totems, prefs.lastShownTotemSave) {
+        val shown = prefs.lastShownTotemSave
+        totems.currentStreakSaves.filter { shown == null || it.isAfter(shown) }.toSet()
     }
 
     val totalXp = remember(logs, unlocks) {
@@ -152,6 +166,21 @@ fun AppNavShell(repository: TrackerRepository) {
                     onGoAgain = {
                         respawnCheck.lastActiveDate?.let { repository.prefs.acknowledgeBrokenStreak(it) }
                     }
+                )
+            }
+
+            newSaves.isNotEmpty() && currentRoute != Routes.DEBUG -> {
+                val lastSave = newSaves.max()
+                // keeps the saved day visible when the app is opened long after it
+                val weekEnd = minOf(today, lastSave.plusDays(5))
+                TotemSaveScreen(
+                    streak = StreakCalculator.calculateDailyStreak(activeDates, today, totems.savedDates).current,
+                    newSaves = newSaves,
+                    totemsLeft = totems.held,
+                    week = StreakCalculator.buildHeatmap(activeDates, today, 60, totems.savedDates)
+                        .filter { !it.date.isAfter(weekEnd) }
+                        .takeLast(7),
+                    onContinue = { repository.prefs.setLastShownTotemSave(lastSave) }
                 )
             }
 
@@ -264,7 +293,7 @@ fun AppNavShell(repository: TrackerRepository) {
 
         // Global Minecraft Advancement Toast overlay
         AdvancementToast(
-            achievement = activeToast,
+            content = activeToast,
             onDismiss = { activeToast = null },
             modifier = Modifier
                 .align(Alignment.TopCenter)

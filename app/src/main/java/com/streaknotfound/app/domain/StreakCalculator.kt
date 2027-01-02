@@ -80,7 +80,8 @@ object StreakCalculator {
      */
     fun calculateDailyStreak(
         activeDates: Set<LocalDate>,
-        today: LocalDate
+        today: LocalDate,
+        savedDates: Set<LocalDate> = emptySet()
     ): StreakStats {
         val validDates = activeDates.filter { !it.isAfter(today) }.toSet()
         if (validDates.isEmpty()) {
@@ -97,25 +98,20 @@ object StreakCalculator {
         val yesterday = today.minusDays(1)
         val anchor = when {
             checkedInToday -> today
-            yesterday in validDates -> yesterday
+            yesterday in validDates || yesterday in savedDates -> yesterday
             else -> null
         }
 
-        var current = 0
-        if (anchor != null) {
-            var cursor: LocalDate = anchor
-            while (cursor in validDates) {
-                current++
-                cursor = cursor.minusDays(1)
-            }
-        }
+        val current = if (anchor != null) runLengthEndingOn(anchor, validDates, savedDates) else 0
 
         val sorted = validDates.sorted()
         var best = 0
         var run = 0
         var prev: LocalDate? = null
         for (date in sorted) {
-            run = if (prev?.plusDays(1) == date) run + 1 else 1
+            var next = prev?.plusDays(1)
+            while (next != null && next != date && next in savedDates) next = next.plusDays(1)
+            run = if (next == date) run + 1 else 1
             if (run > best) best = run
             prev = date
         }
@@ -207,13 +203,14 @@ object StreakCalculator {
     fun detectBrokenStreak(
         activeDates: Set<LocalDate>,
         today: LocalDate,
-        lastAcknowledgedBrokenDate: LocalDate?
+        lastAcknowledgedBrokenDate: LocalDate?,
+        savedDates: Set<LocalDate> = emptySet()
     ): RespawnCheckResult {
         val validDates = activeDates.filter { !it.isAfter(today) }.toSet()
         if (validDates.isEmpty()) {
             return RespawnCheckResult(false, 0, null)
         }
-        val stats = calculateDailyStreak(validDates, today)
+        val stats = calculateDailyStreak(validDates, today, savedDates)
         if (stats.current > 0) {
             return RespawnCheckResult(false, 0, stats.lastActiveDate)
         }
@@ -221,12 +218,7 @@ object StreakCalculator {
         if (lastAcknowledgedBrokenDate != null && !lastDate.isAfter(lastAcknowledgedBrokenDate)) {
             return RespawnCheckResult(false, 0, lastDate)
         }
-        var previousRun = 0
-        var cursor = lastDate
-        while (cursor in validDates) {
-            previousRun++
-            cursor = cursor.minusDays(1)
-        }
+        val previousRun = runLengthEndingOn(lastDate, validDates, savedDates)
         return RespawnCheckResult(
             shouldShowRespawn = previousRun > 0,
             previousStreakLength = previousRun,
@@ -270,7 +262,8 @@ object StreakCalculator {
     fun buildHeatmap(
         activeDates: Set<LocalDate>,
         today: LocalDate,
-        days: Int = 28
+        days: Int = 28,
+        savedDates: Set<LocalDate> = emptySet()
     ): List<HeatmapDay> {
         val count = days.coerceAtLeast(1)
         val start = today.minusDays((count - 1).toLong())
@@ -281,9 +274,23 @@ object StreakCalculator {
                 date == today && done -> HeatmapDayStatus.TODAY_DONE
                 date == today -> HeatmapDayStatus.TODAY_PENDING
                 done -> HeatmapDayStatus.DONE
+                date in savedDates -> HeatmapDayStatus.SAVED
                 else -> HeatmapDayStatus.MISSED
             }
             HeatmapDay(date = date, status = status)
+        }
+    }
+
+    private fun runLengthEndingOn(
+        end: LocalDate,
+        activeDates: Set<LocalDate>,
+        savedDates: Set<LocalDate>
+    ): Int {
+        var length = 0
+        var cursor = end
+        while (true) {
+            if (cursor in activeDates) length++ else if (cursor !in savedDates) return length
+            cursor = cursor.minusDays(1)
         }
     }
 

@@ -2,6 +2,8 @@ package com.streaknotfound.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,9 +41,10 @@ class CoursesWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataLoader.load(context)
+        val initial = WidgetDataLoader.refresh(context)
         provideContent {
-            CoursesWidgetContent(snapshot)
+            val latest by WidgetDataLoader.latest.collectAsState()
+            CoursesWidgetContent(latest ?: initial)
         }
     }
 }
@@ -109,10 +112,14 @@ private fun CoursesWidgetContent(snapshot: FullWidgetSnapshot) {
             }
         } else {
             snapshot.widgetCourses.forEachIndexed { idx, course ->
-                WidgetCourseRow(course = course, cardBg = cardBg)
+                WidgetCourseRow(course = course, cardBg = cardBg, modifier = GlanceModifier.defaultWeight())
                 if (idx < snapshot.widgetCourses.lastIndex) {
                     Spacer(modifier = GlanceModifier.height(4.dp))
                 }
+            }
+            // empty slots stop one or two rows from stretching over the whole widget
+            repeat(3 - snapshot.widgetCourses.size) {
+                Spacer(modifier = GlanceModifier.defaultWeight())
             }
         }
     }
