@@ -1,5 +1,6 @@
 package com.streaknotfound.app.ui.home
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -82,6 +83,7 @@ class HomeViewModel(
     private val selectedSourceFilterId = MutableStateFlow<Long?>(null)
     private val transientDialogue = MutableStateFlow<DialogueState?>(null)
     private val lastActionHint = MutableStateFlow<String?>(null)
+    private var lastActionAt = -2_000L
 
     private val baseDataFlow = combine(
         repository.streaks,
@@ -206,6 +208,9 @@ class HomeViewModel(
         )
     )
 
+    // imports, widgets and old cached state also change the data, only taps here should animate
+    fun actedJustNow(): Boolean = SystemClock.uptimeMillis() - lastActionAt < 2_000
+
     fun selectTab(tab: HomeTab) {
         selectedTab.value = tab
     }
@@ -219,6 +224,7 @@ class HomeViewModel(
     }
 
     fun toggleHotbarSlot(streak: StreakEntity) {
+        lastActionAt = SystemClock.uptimeMillis()
         viewModelScope.launch {
             val outcome = repository.toggleStreakCheckInToday(streak.id)
             if (outcome != null) {
@@ -232,6 +238,7 @@ class HomeViewModel(
     }
 
     fun incrementCourse(course: CourseEntity) {
+        lastActionAt = SystemClock.uptimeMillis()
         viewModelScope.launch {
             val outcome = repository.incrementCourseEpisode(course.id) ?: return@launch
             val nextDone = ProgressBounds.incrementEpisode(course.doneEpisodes, course.totalEpisodes)
@@ -324,6 +331,7 @@ class HomeViewModel(
     }
 
     fun tapDocBlock(doc: DocumentEntity, blockIndex1Based: Int) {
+        lastActionAt = SystemClock.uptimeMillis()
         viewModelScope.launch {
             val target = ProgressBounds.tapDocBlock(doc.progressPercent, blockIndex1Based)
             val outcome = repository.tapDocumentBlock(doc.id, blockIndex1Based)
@@ -341,6 +349,7 @@ class HomeViewModel(
     }
 
     fun stepDoc(doc: DocumentEntity, deltaSteps: Int) {
+        lastActionAt = SystemClock.uptimeMillis()
         viewModelScope.launch {
             val target = ProgressBounds.stepDocPercent(doc.progressPercent, deltaSteps)
             val outcome = repository.stepDocumentPercent(doc.id, deltaSteps)
@@ -372,6 +381,7 @@ class HomeViewModel(
     }
 
     fun toggleKpi(kpi: KpiEntity) {
+        lastActionAt = SystemClock.uptimeMillis()
         viewModelScope.launch {
             val outcome = repository.toggleKpiDone(kpi.id)
             if (outcome != null) {

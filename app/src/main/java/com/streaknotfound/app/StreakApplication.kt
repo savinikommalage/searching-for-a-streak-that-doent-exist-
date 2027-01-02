@@ -22,7 +22,7 @@ class StreakApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         database = AppDatabase.getInstance(this)
-        prefs = UserPrefsRepository(this)
+        prefs = UserPrefsRepository(this).apply { ensureBadgesSeen(System.currentTimeMillis()) }
         repository = TrackerRepository(
             db = database,
             prefs = prefs,

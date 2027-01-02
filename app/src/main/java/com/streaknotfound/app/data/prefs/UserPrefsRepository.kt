@@ -10,6 +10,7 @@ import java.time.LocalDate
 data class UserPrefs(
     val darkTheme: Boolean = true,
     val onboardingCompleted: Boolean = false,
+    val badgesSeenUntilMillis: Long = 0L,
     val dailyReminderEnabled: Boolean = true,
     val dailyReminderMinutes: Int = 9 * 60,
     val eveningNudgeEnabled: Boolean = true,
@@ -30,6 +31,7 @@ class UserPrefsRepository(context: Context) {
     private fun readPrefs(): UserPrefs = UserPrefs(
         darkTheme = prefs.getBoolean(KEY_DARK_THEME, true),
         onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
+        badgesSeenUntilMillis = prefs.getLong(KEY_BADGES_SEEN, 0L),
         dailyReminderEnabled = prefs.getBoolean(KEY_DAILY_REMINDER_ENABLED, true),
         dailyReminderMinutes = prefs.getInt(KEY_DAILY_REMINDER_MINUTES, 9 * 60),
         eveningNudgeEnabled = prefs.getBoolean(KEY_EVENING_NUDGE_ENABLED, true),
@@ -47,6 +49,13 @@ class UserPrefsRepository(context: Context) {
 
     fun setOnboardingCompleted(done: Boolean) = update { putBoolean(KEY_ONBOARDING_DONE, done) }
 
+    // without this, every badge earned before the update would flip over at once
+    fun ensureBadgesSeen(nowMillis: Long) {
+        if (!prefs.contains(KEY_BADGES_SEEN)) setBadgesSeenUntil(nowMillis)
+    }
+
+    fun setBadgesSeenUntil(millis: Long) = update { putLong(KEY_BADGES_SEEN, millis) }
+
     fun setDailyReminder(enabled: Boolean, minutesFromMidnight: Int = current.dailyReminderMinutes) =
         update {
             putBoolean(KEY_DAILY_REMINDER_ENABLED, enabled)
@@ -62,12 +71,16 @@ class UserPrefsRepository(context: Context) {
     fun clearBrokenStreakAck() =
         update { remove(KEY_LAST_BROKEN_ACK) }
 
-    fun resetAll() = update { clear() }
+    fun resetAll() = update {
+        clear()
+        putLong(KEY_BADGES_SEEN, System.currentTimeMillis())
+    }
 
     companion object {
         private const val PREFS_NAME = "streak_not_found_prefs"
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_BADGES_SEEN = "badges_seen_until"
         private const val KEY_DAILY_REMINDER_ENABLED = "daily_reminder_enabled"
         private const val KEY_DAILY_REMINDER_MINUTES = "daily_reminder_minutes"
         private const val KEY_EVENING_NUDGE_ENABLED = "evening_nudge_enabled"

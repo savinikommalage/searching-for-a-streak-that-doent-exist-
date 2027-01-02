@@ -7,9 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.streaknotfound.app.designsystem.LocalFxSounds
 import com.streaknotfound.app.designsystem.StreakTheme
+import com.streaknotfound.app.designsystem.rememberFxSounds
 import com.streaknotfound.app.notifications.NotificationHelper
 import com.streaknotfound.app.notifications.ReminderScheduler
 import com.streaknotfound.app.ui.navigation.AppNavShell
@@ -38,7 +41,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val prefs by app.prefs.state.collectAsStateWithLifecycle()
             StreakTheme(darkTheme = prefs.darkTheme) {
-                AppNavShell(repository = app.repository)
+                CompositionLocalProvider(LocalFxSounds provides rememberFxSounds()) {
+                    AppNavShell(repository = app.repository)
+                }
             }
         }
     }

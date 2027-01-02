@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streaknotfound.app.domain.model.IconId
@@ -25,39 +26,42 @@ fun PixelSpriteCanvas(
     shadowOffset: Dp = 3.dp
 ) {
     Canvas(modifier = modifier) {
-        if (sprite.width <= 0 || sprite.height <= 0) return@Canvas
-        val scale = min(size.width / sprite.width.toFloat(), size.height / sprite.height.toFloat())
-        val drawW = sprite.width * scale
-        val drawH = sprite.height * scale
-        val originX = (size.width - drawW) / 2f
-        val originY = (size.height - drawH) / 2f
-        val sh = shadowOffset.toPx()
+        drawPixelSprite(sprite, shadowOffset.toPx())
+    }
+}
 
-        if (sh > 0f) {
-            for (r in sprite.rects) {
-                val left = floor(originX + r.x * scale + sh)
-                val top = floor(originY + r.y * scale + sh)
-                val right = ceil(originX + (r.x + r.w) * scale + sh)
-                val bottom = ceil(originY + (r.y + r.h) * scale + sh)
-                drawRect(
-                    color = StreakPalette.ShadowHard,
-                    topLeft = Offset(left, top),
-                    size = Size(right - left, bottom - top)
-                )
-            }
-        }
+fun DrawScope.drawPixelSprite(sprite: PixelSprite, shadow: Float) {
+    if (sprite.width <= 0 || sprite.height <= 0) return
+    val scale = min(size.width / sprite.width.toFloat(), size.height / sprite.height.toFloat())
+    val drawW = sprite.width * scale
+    val drawH = sprite.height * scale
+    val originX = (size.width - drawW) / 2f
+    val originY = (size.height - drawH) / 2f
 
+    if (shadow > 0f) {
         for (r in sprite.rects) {
-            val left = floor(originX + r.x * scale)
-            val top = floor(originY + r.y * scale)
-            val right = ceil(originX + (r.x + r.w) * scale)
-            val bottom = ceil(originY + (r.y + r.h) * scale)
+            val left = floor(originX + r.x * scale + shadow)
+            val top = floor(originY + r.y * scale + shadow)
+            val right = ceil(originX + (r.x + r.w) * scale + shadow)
+            val bottom = ceil(originY + (r.y + r.h) * scale + shadow)
             drawRect(
-                color = r.color,
+                color = StreakPalette.ShadowHard,
                 topLeft = Offset(left, top),
                 size = Size(right - left, bottom - top)
             )
         }
+    }
+
+    for (r in sprite.rects) {
+        val left = floor(originX + r.x * scale)
+        val top = floor(originY + r.y * scale)
+        val right = ceil(originX + (r.x + r.w) * scale)
+        val bottom = ceil(originY + (r.y + r.h) * scale)
+        drawRect(
+            color = r.color,
+            topLeft = Offset(left, top),
+            size = Size(right - left, bottom - top)
+        )
     }
 }
 
